@@ -86,6 +86,16 @@ try { db.exec("ALTER TABLE venues ADD COLUMN address TEXT;"); } catch (e) { /* C
 try { db.exec("ALTER TABLE venues ADD COLUMN latitude REAL;"); } catch (e) { /* Column already exists */ }
 try { db.exec("ALTER TABLE venues ADD COLUMN longitude REAL;"); } catch (e) { /* Column already exists */ }
 try { db.exec("ALTER TABLE exhibitions ADD COLUMN city TEXT DEFAULT 'Paris';"); } catch (e) { /* Column already exists */ }
+try { db.exec("ALTER TABLE exhibitions ADD COLUMN updated_at TEXT;"); } catch (e) { /* Column already exists */ }
+try { db.exec("ALTER TABLE exhibitions ADD COLUMN in_feed INTEGER DEFAULT 0;"); } catch (e) { /* Column already exists */ }
+
+db.exec(`
+    CREATE TABLE IF NOT EXISTS sync_state (
+        city TEXT PRIMARY KEY,
+        cache_mtime_ms INTEGER,
+        synced_at TEXT
+    );
+`);
 
 // Set default cities for existing records if they are null
 db.exec("UPDATE venues SET city = 'Paris' WHERE city IS NULL;");

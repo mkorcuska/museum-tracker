@@ -190,17 +190,11 @@ adminRouter.post('/add', (req, res) => {
         const isFreeInt = isFree === 'on' ? 1 : 0;
 
         db.prepare(`
-            INSERT INTO exhibitions (id, title, venue_id, start_date, end_date, url, cover_url, is_free, city)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-        `).run(exhibitionId, title, venue.id, startDate, endDate, url || null, coverUrl || null, isFreeInt, 'Paris');
+            INSERT INTO exhibitions (id, title, venue_id, start_date, end_date, url, cover_url, is_free, city, updated_at, in_feed)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+        `).run(exhibitionId, title, venue.id, startDate, endDate, url || null, coverUrl || null, isFreeInt, 'Paris', new Date().toISOString());
 
         console.log(`Manually added exhibition: ${title} (ID: ${exhibitionId})`);
-
-        // 3. Invalidate the cache so the new entry appears on next load
-        const cachePath = join(dataDir, 'exhibitions_cache.json');
-        if (fs.existsSync(cachePath)) {
-            fs.unlinkSync(cachePath);
-        }
 
         res.redirect('/');
     } catch (err) {
@@ -260,7 +254,7 @@ adminRouter.post('/edit/:id', (req, res) => {
 
         db.prepare(`
             UPDATE exhibitions
-            SET title = ?, venue_id = ?, start_date = ?, end_date = ?, url = ?, cover_url = ?, is_free = ?, city = ?
+            SET title = ?, venue_id = ?, start_date = ?, end_date = ?, url = ?, cover_url = ?, is_free = ?, city = ?, in_feed = 1
             WHERE id = ?
         `).run(title, venue.id, startDate, endDate, url || null, coverUrl || null, isFreeInt, 'Paris', exhibitionId);
 

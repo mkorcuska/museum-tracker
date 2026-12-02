@@ -172,8 +172,8 @@ export class Exhibition {
   save() {
     const stmt = db.prepare(`
           INSERT INTO exhibitions (
-            id, title, venue_id, start_date, end_date, priority, url, cover_url, is_free, city
-          ) VALUES (@id, @title, @venueId, @startDate, @endDate, @priority, @url, @coverUrl, @isFree, @city)
+            id, title, venue_id, start_date, end_date, url, cover_url, is_free, city
+          ) VALUES (@id, @title, @venueId, @startDate, @endDate, @url, @coverUrl, @isFree, @city)
           ON CONFLICT(id) DO UPDATE SET
             title = excluded.title,
             venue_id = excluded.venue_id,
@@ -191,7 +191,6 @@ export class Exhibition {
       venueId: this.venueId ?? null,
       startDate: this.startDate.toISOString(),
       endDate: this.endDate.toISOString(),
-      priority: this.priority ?? null,
       url: this.url ?? null,
       coverUrl: this.coverUrl ?? null,
       isFree: this.isFree ? 1 : 0,
