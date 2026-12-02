@@ -6,6 +6,38 @@ import crypto from 'crypto';
 /** The threshold in days below which an exhibition is automatically ignored (unless at a high-value venue) */
 export const SHORT_DURATION_IN_DAYS = 10;
 
+/** Button cycle order. Unprioritized is the reset position, not a stored choice. */
+export const PRIORITIES = [
+  'Unprioritized',
+  'Must See',
+  'Recommended',
+  'Nice to See',
+  'Ignore',
+  'Attended',
+] as const;
+
+export type Priority = typeof PRIORITIES[number];
+
+/** Priorities a user can save. Unprioritized means "no choice" and is not stored. */
+export const USER_CHOICES = [
+  'Must See',
+  'Recommended',
+  'Nice to See',
+  'Ignore',
+  'Attended',
+] as const;
+
+export type UserChoice = typeof USER_CHOICES[number];
+export type CalculatedPriority = 'Ignore' | 'Recommended' | 'Unprioritized';
+
+export function isPriority(value: unknown): value is Priority {
+  return typeof value === 'string' && (PRIORITIES as readonly string[]).includes(value);
+}
+
+export function isUserChoice(value: unknown): value is UserChoice {
+  return typeof value === 'string' && (USER_CHOICES as readonly string[]).includes(value);
+}
+
 export interface NormalizedVenue {
   name: string;
   city: string;
@@ -106,7 +138,7 @@ export class Exhibition {
   venueId: string;
   startDate: Date;
   endDate: Date;
-  priority: 'Must See' | 'Recommended' | 'Nice to See' | 'Attended' | 'Ignore' | 'Unprioritized';
+  priority: Priority;
   isFree: boolean;
   coverUrl?: string;
   url: string;
@@ -115,7 +147,7 @@ export class Exhibition {
   isActive: boolean;
   city: string;
 
-  constructor(data: NormalizedExhibition, venue: Venue, userTag?: 'Must See' | 'Recommended' | 'Nice to See' | 'Attended' | 'Ignore' | 'Unprioritized' | string) {
+  constructor(data: NormalizedExhibition, venue: Venue, userTag?: string) {
     this.id = data.id;
     this.title = data.title;
     this.venue = venue;
@@ -133,26 +165,24 @@ export class Exhibition {
     todayStart.setHours(0, 0, 0, 0);
     this.isActive = this.endDate >= todayStart;
 
+    // A saved Unprioritized, blank, or unknown tag means the user has not chosen.
+    const choice = isUserChoice(userTag) ? userTag : undefined;
+
     // Check if added/updated in the API in the last 7 days
     const updatedDate = data.updatedAt ? new Date(data.updatedAt) : new Date(0);
     const sevenDaysAgo = new Date();
     sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
-    this.isNew = !userTag && (updatedDate > sevenDaysAgo);
+    this.isNew = !choice && (updatedDate > sevenDaysAgo);
 
     // Check if closing within the next 14 days
     const fourteenDaysFromNow = new Date(now);
     fourteenDaysFromNow.setDate(now.getDate() + 14);
     this.isClosingSoon = this.endDate >= now && this.endDate <= fourteenDaysFromNow;
 
-    // If the user manually tagged this, use their tag. Otherwise, calculate it automatically.
-    if (userTag) {
-      this.priority = userTag as any;
-    } else {
-      this.priority = this.calculatePriority(venue);
-    }
+    this.priority = choice ?? this.calculatePriority(venue);
   }
 
-  private calculatePriority(venue: Venue): 'Must See' | 'Recommended' | 'Nice to See' | 'Ignore' | 'Attended' | 'Unprioritized' {
+  private calculatePriority(venue: Venue): CalculatedPriority {
     const title = this.title.toLowerCase();
 
     // Ignore rules (workshops/stages)

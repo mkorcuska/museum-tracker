@@ -12,7 +12,7 @@ import { join } from 'path';
 import db from './database';
 import { getParisExhibitions, VALID_KEYWORDS } from './fetchExhibitions';
 import { getBerlinExhibitions, rebuildBerlinMapping } from './fetchBerlin';
-import { generateMagicToken, Venue } from './types';
+import { generateMagicToken, isPriority, isUserChoice, PRIORITIES, Venue } from './types';
 import { translations } from './translations';
 
 // 3. TYPESCRIPT DECLARATIONS
@@ -73,6 +73,7 @@ app.use((req, res, next) => {
     res.locals.lang = lang;
     res.locals.city = city;
     res.locals.activeCities = ACTIVE_CITIES;
+    res.locals.priorities = PRIORITIES;
     res.locals.isAdmin = false; // Default to false
     res.locals.t = (key: string) => translations[lang][key] || key;
 
@@ -596,15 +597,23 @@ app.post('/update-priority', (req, res) => {
     const userId = req.session.userId;
 
     if (!userId) return res.status(401).send("You must be logged in to save tags.");
+    if (!exhibitionId || !isPriority(priority)) {
+        return res.status(400).send({ success: false });
+    }
 
     try {
-        db.prepare(`
-            INSERT INTO user_preferences (user_id, exhibition_id, priority)
-            VALUES (?, ?, ?)
-            ON CONFLICT(user_id, exhibition_id) DO UPDATE SET priority = excluded.priority
-        `).run(userId, exhibitionId, priority);
-
-        console.log(`✅ User ${userId} marked exhibition ${exhibitionId} as ${priority}`);
+        if (!isUserChoice(priority)) {
+            db.prepare('DELETE FROM user_preferences WHERE user_id = ? AND exhibition_id = ?')
+                .run(userId, exhibitionId);
+            console.log(`✅ User ${userId} cleared priority for exhibition ${exhibitionId}`);
+        } else {
+            db.prepare(`
+                INSERT INTO user_preferences (user_id, exhibition_id, priority)
+                VALUES (?, ?, ?)
+                ON CONFLICT(user_id, exhibition_id) DO UPDATE SET priority = excluded.priority
+            `).run(userId, exhibitionId, priority);
+            console.log(`✅ User ${userId} marked exhibition ${exhibitionId} as ${priority}`);
+        }
         res.status(200).send({ success: true });
     } catch (err) {
         console.error("Database error saving preference:", err);

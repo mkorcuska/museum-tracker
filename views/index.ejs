@@ -79,6 +79,7 @@
                 <script>
                     window.appConfig = {
                         isLoggedIn: <%= userId ? 'true' : 'false' %>,
+                        priorities: <%- JSON.stringify(priorities) %>,
                         translations: {
                             'Must See': '<%= t("priority_Must See") %>',
                             'Recommended': '<%= t("priority_Recommended") %>',
