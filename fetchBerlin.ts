@@ -1,6 +1,6 @@
-import { Exhibition, Venue, NormalizedVenue, NormalizedExhibition } from './types';
+import { NormalizedVenue, NormalizedExhibition } from './types';
+import { CatalogRecord, CitySource, loadCityExhibitions, syncCityIfNeeded } from './catalog';
 import * as fs from 'fs';
-import db from './database';
 import { join } from 'path';
 
 const BERLIN_API_BASE_URL = 'https://api-v2.kulturdaten.berlin/api';
@@ -10,17 +10,6 @@ const CACHE_FILE = join(dataDir, 'berlin_cache.json');
 const RAW_EVENTS_FILE = join(dataDir, 'berlin_raw_events.json');
 const RAW_LOCATIONS_FILE = join(dataDir, 'berlin_raw_locations.json');
 const RAW_ATTRACTIONS_FILE = join(dataDir, 'berlin_raw_attractions.json');
-
-// Helper to load your venue list from the text file
-function loadHighValueVenues(): string[] {
-    try {
-        const data = fs.readFileSync(join(process.cwd(), 'high-value-venues.txt'), 'utf-8');
-        return data.split('\n').map(line => line.trim()).filter(l => l.length > 0);
-    } catch (err) {
-        console.error("Warning: Could not load high-value-venues.txt", err);
-        return [];
-    }
-}
 
 async function fetchOgImage(targetUrl: string): Promise<string> {
     if (!targetUrl) return '';
@@ -300,181 +289,131 @@ async function fetchAndNormalizeBerlinData(): Promise<{ exhibition: NormalizedEx
         }
     });
     const normalizedResults: { exhibition: NormalizedExhibition, venue: NormalizedVenue }[] = [];
-    for (const event of potentialEvents) {
-        const attractionId = event.attractions[0].referenceId;
-        const attraction = attractionsMap.get(attractionId) || {};
-        const titleDe = attraction.title?.de || event.attractions?.[0]?.referenceLabel?.de || "Untitled";
+    
+    const batchSize = 10;
+    for (let i = 0; i < potentialEvents.length; i += batchSize) {
+        const batch = potentialEvents.slice(i, i + batchSize);
+        const batchPromises = batch.map(async (event) => {
+            const attractionId = event.attractions[0].referenceId;
+            const attraction = attractionsMap.get(attractionId) || {};
+            const titleDe = attraction.title?.de || event.attractions?.[0]?.referenceLabel?.de || "Untitled";
+            
+            const locationId = event.locations?.[0]?.referenceId;
+
+            if (!locationId) return null;
+
+            const place = placesMap.get(locationId) || {};
+            const venueName = place.title?.de || place.name || event.locations?.[0]?.referenceLabel?.de || "Unknown Venue";
+
+            const lat = place.physicalAddress?.latitude || place.lat || place.latitude || 52.5200;
+            const lon = place.physicalAddress?.longitude || place.lng || place.longitude || 13.4050;
+
+            const venueData: NormalizedVenue = {
+                name: venueName,
+                city: 'Berlin',
+                address: place.physicalAddress?.street || place.address?.streetAddress || (typeof place.address === 'string' ? place.address : ''),
+                latitude: lat,
+                longitude: lon,
+            };
+
+            const extractUrl = (obj: any) => {
+                if (!obj) return '';
+                if (typeof obj.website === 'string' && obj.website) return obj.website;
+                if (typeof obj.url === 'string' && obj.url) return obj.url;
+                if (Array.isArray(obj.externalLinks) && obj.externalLinks[0]?.url) return obj.externalLinks[0].url;
+                if (Array.isArray(obj.contacts) && obj.contacts[0]?.url) return obj.contacts[0].url;
+                if (obj.contact?.url) return obj.contact.url;
+                return '';
+            };
+
+            let bestUrl = extractUrl(attraction) || extractUrl(event) || extractUrl(place) || '';
+            if (bestUrl && !bestUrl.startsWith('http')) bestUrl = 'https://' + bestUrl;
+
+            const extractImage = (obj: any) => {
+                if (!obj) return '';
+                if (Array.isArray(obj.media) && obj.media[0]) return obj.media[0].url || obj.media[0].fileUrl || '';
+                if (Array.isArray(obj.images) && obj.images[0]) return obj.images[0].url || obj.images[0].fileUrl || '';
+                if (obj.image?.url) return obj.image.url;
+                return '';
+            };
+
+            let bestImage = extractImage(attraction) || extractImage(event) || extractImage(place) || '';
+
+            if (!bestImage && bestUrl) {
+                bestImage = await fetchOgImage(bestUrl);
+            }
+
+            const isFree = 
+                event.admission?.ticketType?.toLowerCase().includes("free") ||
+                attraction.admission?.ticketType?.toLowerCase().includes("free") ||
+                false;
+
+            const expoData: NormalizedExhibition = {
+                id: `berlin-${attractionId}`,
+                title: titleDe,
+                startDate: event._minStart,
+                endDate: event._maxEnd,
+                url: bestUrl, 
+                coverUrl: bestImage,
+                isFree,
+                updatedAt: event.metadata?.updated ? new Date(event.metadata.updated) : new Date(),
+                city: 'Berlin',
+            };
+
+            return { exhibition: expoData, venue: venueData };
+        });
         
-        const locationId = event.locations?.[0]?.referenceId;
-
-        if (!locationId) continue;
-
-        const place = placesMap.get(locationId) || {};
-        const venueName = place.title?.de || place.name || event.locations?.[0]?.referenceLabel?.de || "Unknown Venue";
-
-        const lat = place.physicalAddress?.latitude || place.lat || place.latitude || 52.5200;
-        const lon = place.physicalAddress?.longitude || place.lng || place.longitude || 13.4050;
-
-        const venueData: NormalizedVenue = {
-            name: venueName,
-            city: 'Berlin',
-            address: place.physicalAddress?.street || place.address?.streetAddress || (typeof place.address === 'string' ? place.address : ''),
-            latitude: lat,
-            longitude: lon,
-        };
-
-        // Robust URL extraction: look through typical Kulturdaten fields (contacts, website, url)
-        const extractUrl = (obj: any) => {
-            if (!obj) return '';
-            if (typeof obj.website === 'string' && obj.website) return obj.website;
-            if (typeof obj.url === 'string' && obj.url) return obj.url;
-            if (Array.isArray(obj.externalLinks) && obj.externalLinks[0]?.url) return obj.externalLinks[0].url;
-            if (Array.isArray(obj.contacts) && obj.contacts[0]?.url) return obj.contacts[0].url;
-            if (obj.contact?.url) return obj.contact.url;
-            return '';
-        };
-
-        let bestUrl = extractUrl(attraction) || extractUrl(event) || extractUrl(place) || '';
-        if (bestUrl && !bestUrl.startsWith('http')) bestUrl = 'https://' + bestUrl;
-
-        // Robust Image extraction: Kulturdaten often uses media arrays
-        const extractImage = (obj: any) => {
-            if (!obj) return '';
-            if (Array.isArray(obj.media) && obj.media[0]) return obj.media[0].url || obj.media[0].fileUrl || '';
-            if (Array.isArray(obj.images) && obj.images[0]) return obj.images[0].url || obj.images[0].fileUrl || '';
-            if (obj.image?.url) return obj.image.url;
-            return '';
-        };
-
-        let bestImage = extractImage(attraction) || extractImage(event) || extractImage(place) || '';
-
-        // Fallback: Scrape Open Graph image from the website URL
-        if (!bestImage && bestUrl) {
-            bestImage = await fetchOgImage(bestUrl);
+        const results = await Promise.all(batchPromises);
+        for (const res of results) {
+            if (res) normalizedResults.push(res);
         }
-
-        // Broaden isFree check
-        const isFree = 
-            event.admission?.ticketType?.toLowerCase().includes("free") ||
-            attraction.admission?.ticketType?.toLowerCase().includes("free") ||
-            false;
-
-        const expoData: NormalizedExhibition = {
-            id: `berlin-${attractionId}`,
-            title: titleDe,
-            startDate: event._minStart,
-            endDate: event._maxEnd,
-            url: bestUrl, 
-            coverUrl: bestImage,
-            isFree,
-            updatedAt: event.metadata?.updated ? new Date(event.metadata.updated) : new Date(),
-            city: 'Berlin',
-        };
-
-        normalizedResults.push({ exhibition: expoData, venue: venueData });
     }
 
     return normalizedResults;
 }
 
-export async function getBerlinExhibitions(userId?: number): Promise<Exhibition[]> {
-    let normalizedResults: { exhibition: NormalizedExhibition, venue: NormalizedVenue }[] = [];
-    const highValueVenues = loadHighValueVenues();
-
-    let needsFetch = true;
-    if (fs.existsSync(CACHE_FILE)) {
-        const stats = fs.statSync(CACHE_FILE);
-        const ageInHours = (Date.now() - stats.mtimeMs) / (1000 * 60 * 60);
-        if (ageInHours < 24) {
-            console.log("📦 Loading Berlin data from local cache...");
-            normalizedResults = JSON.parse(fs.readFileSync(CACHE_FILE, 'utf-8'));
-            needsFetch = normalizedResults.length === 0;
-        } else {
-            console.log("🕰️ Berlin cache is older than 24 hours. Refreshing...");
+function reviveBerlinRecord(record: any): CatalogRecord | null {
+    const exhibition = record?.exhibition;
+    const venue = record?.venue;
+    if (!exhibition?.id || !venue?.name) return null;
+    return {
+        venue,
+        exhibition: {
+            ...exhibition,
+            startDate: new Date(exhibition.startDate),
+            endDate: new Date(exhibition.endDate),
+            updatedAt: exhibition.updatedAt ? new Date(exhibition.updatedAt) : undefined
         }
+    };
+}
+
+function readBerlinCache(): CatalogRecord[] {
+    if (!fs.existsSync(CACHE_FILE)) return [];
+    const parsed = JSON.parse(fs.readFileSync(CACHE_FILE, 'utf-8'));
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+        .map(reviveBerlinRecord)
+        .filter((record): record is CatalogRecord => record !== null);
+}
+
+const berlinSource: CitySource = {
+    city: 'Berlin',
+    cachePath: CACHE_FILE,
+    readCache: readBerlinCache,
+    fetch: async () => {
+        const records = await fetchAndNormalizeBerlinData();
+        fs.writeFileSync(CACHE_FILE, JSON.stringify(records, null, 2));
+        return records;
     }
+};
 
-    if (needsFetch) {
-        normalizedResults = await fetchAndNormalizeBerlinData();
-        fs.writeFileSync(CACHE_FILE, JSON.stringify(normalizedResults, null, 2));
-    }
-
-    const venuesMap = new Map<string, Venue>();
-    const userPrefs = userId ? db.prepare('SELECT exhibition_id, priority FROM user_preferences WHERE user_id = ?').all(userId) : [];
-    const prefMap = new Map<string, string>(userPrefs.map((p: any) => [p.exhibition_id, p.priority]));
-    const userVenuePrefs = userId ? db.prepare('SELECT venue_id, is_favorite FROM user_favorite_venues WHERE user_id = ?').all(userId) : [];
-    const venuePrefMap = new Map(userVenuePrefs.map((p: any) => [p.venue_id, p.is_favorite === 1]));
-
-    const mapAndSave = db.transaction(() => {
-        return normalizedResults.map(record => {
-            const { venue: venueData, exhibition: expoData } = record;
-            if (!venuesMap.has(venueData.name)) {
-                const venue = new Venue(venueData, highValueVenues);
-                venuesMap.set(venueData.name, venue);
-                venue.save();
-            }
-            const baseVenue = venuesMap.get(venueData.name)!;
-            const userVenue = Object.create(baseVenue);
-            Object.assign(userVenue, baseVenue);
-            if (venuePrefMap.has(userVenue.id)) {
-                userVenue.isHighValue = venuePrefMap.get(userVenue.id)!;
-            }
-            const userTag = prefMap.get(expoData.id);
-            const exhibition = new Exhibition(expoData, userVenue, userTag);
-            exhibition.save();
-            return exhibition;
-        });
-    });
-    
-    let exhibitions = mapAndSave();
-
-    if (userId) {
-        const processedIds = new Set(exhibitions.map((e: Exhibition) => e.id));
-        const pastExhibitions = db.prepare(`
-            SELECT e.*, v.name as v_name, v.is_high_value as v_high_value, up.priority as user_priority
-            FROM exhibitions e
-            JOIN user_preferences up ON e.id = up.exhibition_id
-            JOIN venues v ON e.venue_id = v.id
-            WHERE up.user_id = ? AND up.priority IN ('Attended', 'Must See') AND e.city = 'Berlin'
-        `).all(userId) as any[];
-
-        for (const row of pastExhibitions) {
-            if (!processedIds.has(row.id)) {
-                const venue = new Venue({ name: row.v_name, city: 'Berlin' }, []);
-                venue.id = row.venue_id;
-                venue.isHighValue = row.v_high_value === 1;
-                const expoData: NormalizedExhibition = { id: row.id, title: row.title, startDate: new Date(row.start_date), endDate: new Date(row.end_date), url: row.url, coverUrl: row.cover_url, isFree: row.is_free === 1, city: 'Berlin' };
-                exhibitions.push(new Exhibition(expoData, venue, row.user_priority));
-                processedIds.add(row.id);
-            }
-        }
-    }
-
-    exhibitions.sort((a: Exhibition, b: Exhibition) => {
-        const getRank = (expo: Exhibition) => {
-            if (!expo.isActive) return expo.priority === 'Attended' ? 8 : 9;
-            if (expo.priority === 'Attended') return 7;
-            if (expo.isNew && expo.venue.isHighValue) return 1;
-            if (expo.priority === 'Must See' && expo.isClosingSoon) return 2;
-            if (expo.priority === 'Recommended' && expo.isClosingSoon) return 3;
-            if (expo.priority === 'Must See') return 4;
-            if (expo.priority === 'Recommended') return 5;
-            if (expo.priority === 'Nice to See') return 6;
-            if (expo.priority === 'Unprioritized') return 7;
-            return 10;
-        };
-        const rankDiff = getRank(a) - getRank(b);
-        if (rankDiff !== 0) return rankDiff;
-        return a.endDate.getTime() - b.endDate.getTime();
-    });
-
-    console.log(`✅ Successfully mapped ${exhibitions.length} Berlin exhibitions.`);
-    return exhibitions;
+export async function getBerlinExhibitions(userId?: number) {
+    await syncCityIfNeeded(berlinSource);
+    return loadCityExhibitions('Berlin', userId);
 }
 
 export async function rebuildBerlinMapping(): Promise<void> {
-    console.log("🛠️ Rebuilding Berlin mapping from raw JSON files...");
-    const normalizedResults = await fetchAndNormalizeBerlinData();
-    fs.writeFileSync(CACHE_FILE, JSON.stringify(normalizedResults, null, 2));
-    console.log(`✅ Rebuilt berlin_cache.json with ${normalizedResults.length} exhibitions.`);
+    console.log("🛠️ Rebuilding Berlin mapping...");
+    const records = await berlinSource.fetch();
+    console.log(`✅ Rebuilt berlin_cache.json with ${records.length} exhibitions.`);
 }
