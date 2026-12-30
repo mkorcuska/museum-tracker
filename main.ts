@@ -1,5 +1,6 @@
 // 1. ENVIRONMENT & CORE IMPORTS (Must be at the very top)
 import 'dotenv/config';
+import crypto from 'crypto';
 import express from 'express';
 import session from 'express-session';
 import connectSqlite3 from 'connect-sqlite3';
@@ -7,14 +8,16 @@ import connectSqlite3 from 'connect-sqlite3';
 // 2. LOCAL IMPORTS
 import db from './database';
 import { scheduleUntaggedParisTagging } from './backfillTags';
+import { runTriagePrepPass, scheduleTriagePrepPass } from './triagePrep';
 import { getBerlinExhibitions } from './fetchBerlin';
 import { getParisExhibitions } from './fetchExhibitions';
-import { PRIORITIES } from './types';
+import { PRIORITIES, UserRole, canNominateRole, isAdminRole, isCuratorRole, normalizeUserRole } from './types';
 import { translations } from './translations';
 import { ACTIVE_CITIES, dataDir } from './config';
 import adminRouter from './routes/admin';
 import authRouter from './routes/auth';
 import catalogRouter from './routes/catalog';
+import curationRouter from './routes/curation';
 import profileRouter from './routes/profile';
 
 // 3. TYPESCRIPT DECLARATIONS
@@ -23,6 +26,7 @@ declare module 'express-session' {
         userId: number;
         userEmail: string;
         lang: 'en' | 'fr';
+        langChosenExplicitly?: boolean;
         city: 'paris' | 'berlin';
     }
 }
@@ -73,16 +77,28 @@ app.use((req, res, next) => {
     res.locals.city = city;
     res.locals.activeCities = ACTIVE_CITIES;
     res.locals.priorities = PRIORITIES;
+    res.locals.userRole = 'user' as UserRole;
     res.locals.isAdmin = false; // Default to false
+    res.locals.isCurator = false;
+    res.locals.canNominate = false;
     res.locals.t = (key: string) => translations[lang][key] || key;
 
     if (req.session.userId) {
         // Verify user still exists (prevents ghost sessions if DB is reset)
-        const user = db.prepare('SELECT email FROM users WHERE id = ?').get(req.session.userId) as { email: string } | undefined;
+        const user = db.prepare('SELECT email, role, lang FROM users WHERE id = ?').get(req.session.userId) as { email: string; role: string | null; lang: string | null } | undefined;
         if (user) {
-            if ((req.session.userEmail || user.email) === 'mkorcuska@gmail.com') {
-                res.locals.isAdmin = true;
+            const role = normalizeUserRole(user.role);
+            res.locals.userRole = role;
+            res.locals.isAdmin = isAdminRole(role);
+            res.locals.isCurator = isCuratorRole(role);
+            res.locals.canNominate = canNominateRole(role);
+
+            if (user.lang === 'en' || user.lang === 'fr') {
+                req.session.lang = user.lang;
+                res.locals.lang = user.lang;
+                res.locals.t = (key: string) => translations[user.lang as 'en' | 'fr'][key] || key;
             }
+
             res.locals.userId = req.session.userId;
             res.locals.userEmail = req.session.userEmail || user.email;
             next();
@@ -100,9 +116,39 @@ app.use((req, res, next) => {
     }
 });
 
+// Secret-protected endpoint for scheduled Render/external triage prep triggers
+function hasValidCronSecret(req: express.Request, expected: string): boolean {
+    const authHeader = req.get('authorization') || '';
+    const bearer = authHeader.toLowerCase().startsWith('bearer ') ? authHeader.slice(7).trim() : '';
+    const provided = (req.get('x-cron-secret') || bearer).trim();
+    if (!provided) return false;
+    const a = Buffer.from(provided, 'utf-8');
+    const b = Buffer.from(expected, 'utf-8');
+    if (a.length !== b.length) return false;
+    return crypto.timingSafeEqual(a, b);
+}
+
+app.post('/api/cron/triage-prep', async (req, res) => {
+    const expected = process.env.CRON_SECRET?.trim() || '';
+    if (!expected) {
+        return res.status(503).json({ success: false, error: 'CRON_SECRET not configured' });
+    }
+    if (!hasValidCronSecret(req, expected)) {
+        return res.status(401).json({ success: false, error: 'Unauthorized' });
+    }
+    try {
+        const result = await runTriagePrepPass();
+        return res.json({ success: true, ...result });
+    } catch (err) {
+        console.error('Cron triage prep failed:', err);
+        return res.status(500).json({ success: false, error: 'Triage prep failed' });
+    }
+});
+
 app.use(catalogRouter);
 app.use(authRouter);
 app.use(profileRouter);
+app.use('/admin/curation', curationRouter);
 app.use('/admin', adminRouter);
 
 // ==========================================
@@ -127,7 +173,7 @@ async function syncCatalogsAndTag(label: string): Promise<void> {
 
         await Promise.all(syncPromises);
         if (ACTIVE_CITIES.includes('paris')) {
-            void scheduleUntaggedParisTagging();
+            void scheduleUntaggedParisTagging().then(() => scheduleTriagePrepPass());
         }
     } catch (err) {
         console.error(`⚠️ ${label} background sync failed. Running with cached/DB data if available.`, err);

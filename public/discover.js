@@ -88,15 +88,21 @@
         btn.classList.toggle('active', isMustSee);
         btn.setAttribute('aria-pressed', isMustSee ? 'true' : 'false');
 
+        const iconEl = btn.querySelector('.d-btn-star');
+        if (iconEl) {
+            iconEl.textContent = isMustSee ? '✓' : '+';
+        }
+
         const labelEl = btn.querySelector('.d-btn-label');
         if (labelEl) {
             labelEl.textContent = isMustSee
                 ? (labels.onList || 'On List')
-                : (labels.mustSee || 'Must See');
+                : (labels.mustSee || 'List');
         } else {
+            btn.textContent = isMustSee ? '✓' : '+';
             btn.setAttribute('aria-label', isMustSee
                 ? (labels.onList || 'On List')
-                : (labels.mustSee || 'Must See'));
+                : (labels.mustSee || 'List'));
         }
     }
 

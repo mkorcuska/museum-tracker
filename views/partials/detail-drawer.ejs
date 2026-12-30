@@ -65,21 +65,31 @@
                     </div>
                 </div>
 
-                <% if (isAdmin) { %>
+                <% if (isCurator) { %>
                     <div id="detail-curate-panel" class="detail-curate-panel" hidden>
                         <label class="detail-curate-check">
                             <input type="checkbox" id="detail-curate-pin">
                             <span><%= t('drawer_curate_pin') %></span>
                         </label>
                         <label class="detail-curate-field">
-                            <span><%= t('drawer_curate_note_label') %></span>
+                            <span><%= t('drawer_curate_note_en_label') %></span>
                             <input
                                 type="text"
-                                id="detail-curate-note"
+                                id="detail-curate-note-en"
                                 maxlength="240"
                                 placeholder="<%= t('drawer_curate_note_placeholder') %>"
                             >
                         </label>
+                        <label class="detail-curate-field">
+                            <span><%= t('drawer_curate_note_fr_label') %></span>
+                            <input
+                                type="text"
+                                id="detail-curate-note-fr"
+                                maxlength="240"
+                                placeholder="<%= t('drawer_curate_note_placeholder') %>"
+                            >
+                        </label>
+                        <p id="detail-curate-warn" class="detail-curate-warn" hidden><%= t('drawer_curate_bilingual_hint') %></p>
                         <div class="detail-curate-actions">
                             <button type="button" id="detail-curate-save" class="detail-curate-save-btn"><%= t('drawer_curate_save') %></button>
                         </div>
@@ -92,7 +102,7 @@
     <div class="detail-footer" id="detail-footer" hidden>
         <div class="detail-footer-main" id="detail-footer-main">
             <button type="button" id="detail-must-see-btn" class="detail-action-btn detail-action-save" aria-pressed="false">
-                <span aria-hidden="true">★</span>
+                <span id="detail-must-see-icon" aria-hidden="true">+</span>
                 <span id="detail-must-see-label"><%= t('action_must_see') %></span>
             </button>
             <button type="button" id="detail-seen-btn" class="detail-action-btn">
@@ -103,7 +113,7 @@
                 <span aria-hidden="true">×</span>
                 <span><%= t('action_ignore') %></span>
             </button>
-            <% if (isAdmin) { %>
+            <% if (isCurator) { %>
                 <button type="button" id="detail-curate-toggle" class="detail-action-btn detail-action-curate" aria-expanded="false">
                     <span aria-hidden="true">✎</span>
                     <span><%= t('drawer_curate') %></span>
@@ -126,6 +136,7 @@
     window.drawerConfig = {
         isLoggedIn: <%= userId ? 'true' : 'false' %>,
         isAdmin: <%= isAdmin ? 'true' : 'false' %>,
+        isCurator: <%= isCurator ? 'true' : 'false' %>,
         labels: {
             mustSee: <%- JSON.stringify(t('action_must_see')) %>,
             onList: <%- JSON.stringify(t('action_on_list')) %>,

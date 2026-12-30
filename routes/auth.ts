@@ -15,6 +15,7 @@ authRouter.get('/set-lang/:lang', (req, res) => {
     const lang = req.params.lang;
     if (lang === 'en' || lang === 'fr') {
         req.session.lang = lang;
+        req.session.langChosenExplicitly = true;
         // If user is logged in, update their preference in the DB as well
         if (req.session.userId) {
             db.prepare('UPDATE users SET lang = ? WHERE id = ?').run(lang, req.session.userId);
@@ -36,11 +37,18 @@ authRouter.get('/set-city/:city', (req, res) => {
 });
 
 authRouter.post('/login', async (req, res) => {
-    const lang = req.session.lang || 'en';
-    const t = (key: string) => translations[lang][key] || key;
-
     const { email } = req.body;
-    if (!email) return res.status(400).send(t('email_required'));
+    const sessionLang: 'en' | 'fr' = req.session.lang === 'fr' ? 'fr' : 'en';
+    if (!email) {
+        const t = (key: string) => translations[sessionLang][key] || key;
+        return res.status(400).send(t('email_required'));
+    }
+
+    const existingUser = db.prepare('SELECT lang FROM users WHERE LOWER(email) = LOWER(?)').get(email.trim()) as { lang: string | null } | undefined;
+    const emailLang: 'en' | 'fr' = !req.session.langChosenExplicitly && (existingUser?.lang === 'en' || existingUser?.lang === 'fr')
+        ? existingUser.lang
+        : sessionLang;
+    const t = (key: string) => translations[emailLang][key] || key;
 
     const token = generateMagicToken(email);
 
@@ -98,11 +106,11 @@ authRouter.get('/verify', (req, res) => {
     const cleanToken = rawToken ? rawToken.trim() : '';
 
     const tokenRecord = db.prepare(`
-        SELECT a.user_id, u.email 
+        SELECT a.user_id, u.email, u.lang 
         FROM auth_tokens a
         JOIN users u ON a.user_id = u.id
         WHERE a.token = ? AND a.expires_at > datetime('now') AND a.used = 0
-    `).get(cleanToken) as { user_id: number, email: string } | undefined;
+    `).get(cleanToken) as { user_id: number; email: string; lang: string | null } | undefined;
 
     if (!tokenRecord) {
         return res.status(400).send(t('invalid_link'));
@@ -112,8 +120,11 @@ authRouter.get('/verify', (req, res) => {
     req.session.userEmail = tokenRecord.email;
     db.prepare('UPDATE auth_tokens SET used = 1 WHERE token = ?').run(cleanToken);
 
-    // Also save the user's current language preference to the database
-    db.prepare('UPDATE users SET lang = ? WHERE id = ?').run(req.session.lang, tokenRecord.user_id);
+    if (req.session.langChosenExplicitly && (req.session.lang === 'en' || req.session.lang === 'fr')) {
+        db.prepare('UPDATE users SET lang = ? WHERE id = ?').run(req.session.lang, tokenRecord.user_id);
+    } else if (tokenRecord.lang === 'en' || tokenRecord.lang === 'fr') {
+        req.session.lang = tokenRecord.lang;
+    }
 
     res.send(`
         <div style="font-family: sans-serif; text-align: center; margin-top: 50px;">

@@ -48,7 +48,7 @@
             aria-pressed="<%= card.isMustSee ? 'true' : 'false' %>"
             onclick="toggleMustSee('<%= expo.id %>', this)"
         >
-            <span class="d-btn-star" aria-hidden="true">★</span>
+            <span class="d-btn-star" aria-hidden="true"><%= card.isMustSee ? '✓' : '+' %></span>
             <span class="d-btn-label"><%= card.isMustSee ? t('action_on_list') : t('action_must_see') %></span>
         </button>
         <button

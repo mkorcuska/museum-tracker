@@ -1,4 +1,4 @@
-import { Exhibition, Venue, NormalizedVenue, NormalizedExhibition, VenueType, isSeenReaction, normalizeForMatch } from './types';
+import { Exhibition, Venue, NormalizedVenue, NormalizedExhibition, VenueType, isSeenReaction, normalizeForMatch, resolveEditorialNote } from './types';
 import { isExhibitionTag, parseStoredTags, stripHtmlToText, TAG_GROUPS } from './tags';
 import type { ExhibitionTag } from './tags';
 import {
@@ -195,6 +195,10 @@ interface CatalogRow {
     tags: string | null;
     is_editor_pick: number | null;
     editor_note: string | null;
+    triage_status?: string | null;
+    editorial_note_en?: string | null;
+    editorial_note_fr?: string | null;
+    pinned_at?: string | null;
     vernissage_start: string | null;
     vernissage_end: string | null;
     end_date_estimated: number | null;
@@ -322,6 +326,7 @@ export interface ExhibitionMeta {
 export interface DiscoverData {
     rows: DiscoverRow[];
     exhibitions: ScoringExhibition[];
+    hiddenIds: Set<string>;
     profile: UserTasteProfile;
     metaById: Map<string, ExhibitionMeta>;
     mustSeeCount: number;
@@ -342,13 +347,18 @@ function isVenueHighValue(venueName: string, highValueList: string[]): boolean {
  * Loads Paris exhibitions, separates editorial high-value venues from explicit user
  * favorites, constructs the UserTasteProfile, and returns the 5 Discover carousels.
  */
-export function loadDiscoverData(userId?: number, now: Date = new Date()): DiscoverData {
+export function loadDiscoverData(
+    userId?: number,
+    now: Date = new Date(),
+    lang: 'en' | 'fr' = 'en'
+): DiscoverData {
     const highValueVenues = loadHighValueVenues();
 
     const rows = db.prepare(`
         SELECT
             e.id, e.title, e.start_date, e.end_date, e.url, e.cover_url, e.is_free, e.city, e.updated_at,
             e.lead_text, e.description, e.tags, e.is_editor_pick, e.editor_note,
+            e.triage_status, e.editorial_note_en, e.editorial_note_fr, e.pinned_at,
             e.vernissage_start, e.vernissage_end, e.end_date_estimated,
             e.venue_id,
             v.name as venue_name, v.city as venue_city, v.address, v.zipcode,
@@ -369,12 +379,20 @@ export function loadDiscoverData(userId?: number, now: Date = new Date()): Disco
     `).all(userId ?? null, userId ?? null) as CatalogRow[];
 
     const metaById = new Map<string, ExhibitionMeta>();
+    const hiddenIds = new Set<string>();
     const exhibitions: ScoringExhibition[] = rows.map(row => {
         const venueType: VenueType = row.venue_type === 'gallery' || row.venue_type === 'independent'
             ? row.venue_type
             : 'institution';
         const tier: 1 | 2 | null = row.tier === 1 || row.tier === 2 ? row.tier : null;
         const userReaction = isSeenReaction(row.user_reaction) ? row.user_reaction : undefined;
+        const isPinned = row.triage_status === 'pinned' || row.is_editor_pick === 1;
+        const localizedNote = isPinned
+            ? resolveEditorialNote(row.editorial_note_en, row.editorial_note_fr, row.editor_note, lang)
+            : null;
+        if (row.triage_status === 'hidden') {
+            hiddenIds.add(row.id);
+        }
 
         metaById.set(row.id, {
             url: row.url || '',
@@ -394,8 +412,8 @@ export function loadDiscoverData(userId?: number, now: Date = new Date()): Disco
             endDate: new Date(row.end_date),
             coverUrl: row.cover_url || undefined,
             tags: parseStoredTags(row.tags),
-            isEditorPick: row.is_editor_pick === 1,
-            editorNote: row.editor_note || undefined,
+            isEditorPick: isPinned,
+            editorNote: localizedNote || undefined,
             vernissageStart: row.vernissage_start ? new Date(row.vernissage_start) : undefined,
             vernissageEnd: row.vernissage_end ? new Date(row.vernissage_end) : undefined,
             endDateEstimated: row.end_date_estimated === 1,
@@ -452,7 +470,8 @@ export function loadDiscoverData(userId?: number, now: Date = new Date()): Disco
         interactions,
     };
 
-    const discoverRows = buildDiscoverRows(exhibitions, profile, { now });
+    const visibleForDiscover = exhibitions.filter(e => !hiddenIds.has(e.id));
+    const discoverRows = buildDiscoverRows(visibleForDiscover, profile, { now });
     const todayStart = new Date(now);
     todayStart.setHours(0, 0, 0, 0);
 
@@ -469,6 +488,7 @@ export function loadDiscoverData(userId?: number, now: Date = new Date()): Disco
     return {
         rows: discoverRows,
         exhibitions,
+        hiddenIds,
         profile,
         metaById,
         mustSeeCount: mustSeeShows.length,
@@ -502,6 +522,8 @@ export interface ExhibitionDetailData {
     closingText: string | null;
     isEditorPick: boolean;
     editorNote: string | null;
+    editorialNoteEn?: string | null;
+    editorialNoteFr?: string | null;
     receptionLine: string | null;
     tags: Array<{ id: ExhibitionTag; label: string }>;
     description: string;
@@ -525,12 +547,14 @@ export function loadExhibitionDetail(
     userId: number | undefined,
     lang: 'en' | 'fr',
     t: (key: string) => string,
-    now: Date = new Date()
+    now: Date = new Date(),
+    options?: { includeCuratorFields?: boolean }
 ): ExhibitionDetailData | null {
     const row = db.prepare(`
         SELECT
             e.id, e.title, e.start_date, e.end_date, e.url, e.cover_url, e.is_free, e.city,
             e.lead_text, e.description, e.tags, e.is_editor_pick, e.editor_note,
+            e.triage_status, e.editorial_note_en, e.editorial_note_fr, e.pinned_at,
             e.vernissage_start, e.vernissage_end, e.end_date_estimated,
             e.venue_id,
             v.name as venue_name, v.city as venue_city, v.address, v.zipcode,
@@ -558,6 +582,10 @@ export function loadExhibitionDetail(
     const vernissageEnd = row.vernissage_end ? new Date(row.vernissage_end) : undefined;
     const endDateEstimated = row.end_date_estimated === 1;
     const tags = parseStoredTags(row.tags);
+    const isPinned = row.triage_status === 'pinned' || row.is_editor_pick === 1;
+    const publicEditorNote = isPinned
+        ? resolveEditorialNote(row.editorial_note_en, row.editorial_note_fr, row.editor_note, lang)
+        : null;
 
     const scoringStub: ScoringExhibition = {
         id: row.id,
@@ -571,8 +599,8 @@ export function loadExhibitionDetail(
         endDate,
         coverUrl: row.cover_url || undefined,
         tags,
-        isEditorPick: row.is_editor_pick === 1,
-        editorNote: row.editor_note || undefined,
+        isEditorPick: isPinned,
+        editorNote: publicEditorNote || undefined,
         vernissageStart,
         vernissageEnd,
         endDateEstimated,
@@ -598,7 +626,7 @@ export function loadExhibitionDetail(
         : [row.venue_name, row.address, row.zipcode, row.venue_city || 'Paris'].filter(Boolean).join(', ');
     const directionsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapsQuery)}`;
 
-    return {
+    const detail: ExhibitionDetailData = {
         id: row.id,
         title: row.title,
         venueId: row.venue_id,
@@ -620,8 +648,8 @@ export function loadExhibitionDetail(
         dateRangeText: formatDateRange(startDate, endDate, lang),
         isClosingSoon: closing,
         closingText,
-        isEditorPick: row.is_editor_pick === 1,
-        editorNote: row.editor_note || null,
+        isEditorPick: isPinned,
+        editorNote: publicEditorNote,
         receptionLine: vernissageStart ? formatReceptionLine(vernissageStart, vernissageEnd, lang, t) : null,
         tags: tags.map(tag => ({ id: tag, label: t(`tag_${tag}`) })),
         description: mergeCleanDescription(row.lead_text, row.description),
@@ -629,6 +657,13 @@ export function loadExhibitionDetail(
         userReaction: isSeenReaction(row.user_reaction) ? row.user_reaction : null,
         endDateEstimated,
     };
+
+    if (options?.includeCuratorFields) {
+        detail.editorialNoteEn = row.editorial_note_en || row.editor_note || null;
+        detail.editorialNoteFr = row.editorial_note_fr || null;
+    }
+
+    return detail;
 }
 
 export interface SearchCatalogItem {
@@ -679,7 +714,7 @@ export function loadSearchCatalog(
     t: (key: string) => string,
     now: Date = new Date()
 ): SearchCatalogData {
-    const discoverData = loadDiscoverData(userId, now);
+    const discoverData = loadDiscoverData(userId, now, lang);
     const affinity = buildAffinityMap(discoverData.profile);
     const todayStart = new Date(now);
     todayStart.setHours(0, 0, 0, 0);
@@ -693,6 +728,7 @@ export function loadSearchCatalog(
 
     for (const expo of discoverData.exhibitions) {
         if (expo.endDate < todayStart) continue;
+        if (discoverData.hiddenIds.has(expo.id)) continue;
         const meta = discoverData.metaById.get(expo.id);
         const isOpen = expo.startDate <= now;
         const isUpcoming = expo.startDate > now;

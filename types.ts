@@ -36,6 +36,56 @@ export type SeenReaction = typeof SEEN_REACTIONS[number];
 
 export type VenueType = 'institution' | 'gallery' | 'independent';
 
+export const USER_ROLES = ['user', 'contributor', 'co_curator', 'admin'] as const;
+export type UserRole = typeof USER_ROLES[number];
+
+export const TRIAGE_STATUSES = ['new', 'approved', 'pinned', 'hidden', 'snoozed'] as const;
+export type TriageStatus = typeof TRIAGE_STATUSES[number];
+
+export const SOURCE_TYPES = ['museum_api', 'gallery_newsletter', 'manual'] as const;
+export type SourceType = typeof SOURCE_TYPES[number];
+
+export const NOMINATION_STATUSES = ['pending', 'accepted', 'dismissed'] as const;
+export type NominationStatus = typeof NOMINATION_STATUSES[number];
+
+export function isUserRole(value: unknown): value is UserRole {
+  return typeof value === 'string' && (USER_ROLES as readonly string[]).includes(value);
+}
+
+export function normalizeUserRole(value: unknown): UserRole {
+  return isUserRole(value) ? value : 'user';
+}
+
+export function isAdminRole(role: UserRole): boolean {
+  return role === 'admin';
+}
+
+export function isCuratorRole(role: UserRole): boolean {
+  return role === 'admin' || role === 'co_curator';
+}
+
+export function canNominateRole(role: UserRole): boolean {
+  return role === 'contributor' || role === 'co_curator' || role === 'admin';
+}
+
+export function isTriageStatus(value: unknown): value is TriageStatus {
+  return typeof value === 'string' && (TRIAGE_STATUSES as readonly string[]).includes(value);
+}
+
+export function resolveEditorialNote(
+  noteEn: string | null | undefined,
+  noteFr: string | null | undefined,
+  legacyNote: string | null | undefined,
+  lang: 'en' | 'fr'
+): string | null {
+  const en = typeof noteEn === 'string' ? noteEn.trim() : '';
+  const fr = typeof noteFr === 'string' ? noteFr.trim() : '';
+  const legacy = typeof legacyNote === 'string' ? legacyNote.trim() : '';
+  const primary = lang === 'fr' ? fr : en;
+  const secondary = lang === 'fr' ? en : fr;
+  return primary || secondary || legacy || null;
+}
+
 export function isSeenReaction(value: unknown): value is SeenReaction {
   return typeof value === 'string' && (SEEN_REACTIONS as readonly string[]).includes(value);
 }

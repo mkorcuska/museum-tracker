@@ -7,18 +7,19 @@
 
 ## Key References
 - **Authoritative design spec:** `docs/DESIGN.md` — single source of truth for UX, copy, labels, tags, scoring, and phased scope.
+- **Weekly curation & bilingual addendum:** `docs/curation_bilingual_nominations_spec.md` — roles, bilingual notes, `/admin/curation` triage queue, and contributor `Seen → Suggest` flow.
 - **Visual/interaction reference:** `docs/seesome-prototype.html` — clickable mobile prototype for layout, CSS scroll-snap, and interaction feel. **Where labels or rules conflict, `docs/DESIGN.md` wins** (the prototype still contains legacy labels such as `Radar`, `My Radar`, `On Your Radar`, and `Just Opened`).
 
 ## Current Naming (Do Not Revert)
 - **Bottom nav (4 tabs):** `Discover` · `Search` · `My List` · `Profile`
 - **`Discover` rows (5 carousels, no extra Museums/Galleries tab):**
-  1. `Closing Soon`
-  2. `Under the Radar` (unpersonalized manual picks + 1-line note)
-  3. `Major Shows`
-  4. `New & Opening` (museums/institutions + Tier 1 galleries)
-  5. `At the Galleries` (Tier 2 galleries)
+  1. `Closing Soon` (`Derniers jours`)
+  2. `Under the Radar` (`Pépites cachées`, pill: `Pépite` — unpersonalized manual picks + 1-line note)
+  3. `Major Shows` (`Grandes expos`)
+  4. `New & Opening` (`Nouveautés` — museums/institutions + Tier 1 galleries)
+  5. `At the Galleries` (`En galerie` — Tier 2 galleries; keep empty row visible at bottom with coming-soon text)
 - **Wildcard pill:** `Something different`
-- **Card actions:** `Must See` (active: `★ On List`) · `Seen` (inline `Loved it` / `It was okay` / `Skip`) · `Ignore` (`Hidden · Undo` toast)
+- **Card actions:** `+ List` (active: `✓ On List`) · `Seen` (inline `Loved it` / `It was okay` / `Skip`) · `Ignore` (`Hidden · Undo` toast) | FR: `+ Liste` (active: `✓ Liste`) · `Vu` · `Ignorer`
 
 ## Stack & Repository Conventions
 - **Runtime & Hosting:** Node.js + Express 5 (`main.ts` and modular routers in `routes/`), hosted on Render (`DATA_DIR` controls persistent SQLite/cache paths).

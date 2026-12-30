@@ -28,6 +28,18 @@ export interface GeminiTagOptions {
     fetchFn?: typeof fetch;
     retryBaseDelayMs?: number;
     sleepFn?: (ms: number) => Promise<void>;
+    temperature?: number;
+    enableGoogleSearch?: boolean;
+}
+
+export interface GeminiSource {
+    title: string;
+    url: string;
+}
+
+export interface GeminiGenerateResult {
+    text: string;
+    sources: GeminiSource[];
 }
 
 interface ExhibitionToTagRow {
@@ -166,18 +178,45 @@ function formatGeminiErrorDetail(detail: string): string {
     return trimmed;
 }
 
-async function callGeminiGenerateContent(
+function extractGroundingSources(payload: unknown): GeminiSource[] {
+    if (!payload || typeof payload !== 'object') return [];
+    const candidates = (payload as { candidates?: unknown }).candidates;
+    if (!Array.isArray(candidates) || candidates.length === 0) return [];
+    const grounding = (candidates[0] as { groundingMetadata?: unknown })?.groundingMetadata;
+    if (!grounding || typeof grounding !== 'object') return [];
+    const chunks = (grounding as { groundingChunks?: unknown }).groundingChunks;
+    if (!Array.isArray(chunks)) return [];
+
+    const seen = new Set<string>();
+    const sources: GeminiSource[] = [];
+    for (const chunk of chunks) {
+        if (!chunk || typeof chunk !== 'object') continue;
+        const web = (chunk as { web?: unknown }).web;
+        if (!web || typeof web !== 'object') continue;
+        const uri = (web as { uri?: unknown }).uri;
+        if (typeof uri !== 'string' || !/^https?:\/\//i.test(uri.trim())) continue;
+        const cleanUrl = uri.trim();
+        if (seen.has(cleanUrl)) continue;
+        seen.add(cleanUrl);
+        const rawTitle = (web as { title?: unknown }).title;
+        const title = typeof rawTitle === 'string' && rawTitle.trim() ? rawTitle.trim() : cleanUrl;
+        sources.push({ title, url: cleanUrl });
+    }
+    return sources;
+}
+
+export async function callGeminiStructured(
     prompt: string,
     responseSchema: Record<string, unknown>,
     options: GeminiTagOptions
-): Promise<string> {
+): Promise<GeminiGenerateResult> {
     const model = options.model || process.env.GEMINI_TAG_MODEL || DEFAULT_GEMINI_MODEL;
     const fetchFn = options.fetchFn || fetch;
     const retryBaseDelayMs = options.retryBaseDelayMs ?? 1000;
     const sleepFn = options.sleepFn || defaultSleep;
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
 
-    const requestBody = {
+    const requestBody: Record<string, unknown> = {
         contents: [
             {
                 role: 'user',
@@ -185,11 +224,15 @@ async function callGeminiGenerateContent(
             },
         ],
         generationConfig: {
-            temperature: 0,
+            temperature: options.temperature ?? 0,
             responseMimeType: 'application/json',
             responseSchema,
         },
     };
+
+    if (options.enableGoogleSearch) {
+        requestBody.tools = [{ google_search: {} }];
+    }
 
     let lastError: Error | null = null;
 
@@ -227,7 +270,10 @@ async function callGeminiGenerateContent(
             }
 
             const payload: unknown = await response.json();
-            return extractCandidateText(payload);
+            return {
+                text: extractCandidateText(payload),
+                sources: extractGroundingSources(payload),
+            };
         } catch (err) {
             if (err instanceof DailyQuotaError) throw err;
             lastError = err instanceof Error ? err : new Error(String(err));
@@ -238,7 +284,16 @@ async function callGeminiGenerateContent(
         }
     }
 
-    throw lastError || new Error('Gemini tagging failed.');
+    throw lastError || new Error('Gemini request failed.');
+}
+
+async function callGeminiGenerateContent(
+    prompt: string,
+    responseSchema: Record<string, unknown>,
+    options: GeminiTagOptions
+): Promise<string> {
+    const result = await callGeminiStructured(prompt, responseSchema, options);
+    return result.text;
 }
 
 export async function tagExhibitionWithGemini(

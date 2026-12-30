@@ -8,6 +8,9 @@
             <span aria-hidden="true">/</span>
             <a href="/set-lang/fr" class="<%= lang === 'fr' ? 'active' : '' %>">FR</a>
         </div>
+        <% if (isCurator) { %>
+            <a href="/admin/curation" class="app-header-link"><%= t('nav_curation') %></a>
+        <% } %>
         <% if (isAdmin) { %>
             <a href="/admin" class="app-header-link"><%= t('admin') %></a>
         <% } %>

@@ -208,8 +208,8 @@
         star.className = `compact-star-btn${isMustSee ? ' active' : ''}`;
         star.dataset.action = 'must-see';
         star.setAttribute('aria-pressed', isMustSee ? 'true' : 'false');
-        star.setAttribute('aria-label', isMustSee ? (labels.onList || 'On List') : (labels.mustSee || 'Must See'));
-        star.textContent = '★';
+        star.setAttribute('aria-label', isMustSee ? (labels.onList || 'On List') : (labels.mustSee || 'List'));
+        star.textContent = isMustSee ? '✓' : '+';
         star.addEventListener('click', () => {
             if (window.toggleMustSee) window.toggleMustSee(item.id, star);
         });

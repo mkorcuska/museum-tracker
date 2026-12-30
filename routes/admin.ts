@@ -6,11 +6,80 @@ import db from '../database';
 import { scheduleUntaggedParisTagging } from '../backfillTags';
 import { getBerlinExhibitions, rebuildBerlinMapping } from '../fetchBerlin';
 import { getParisExhibitions, VALID_KEYWORDS } from '../fetchExhibitions';
-import { Venue } from '../types';
+import { Venue, resolveEditorialNote } from '../types';
 import { translations } from '../translations';
 import { ACTIVE_CITIES, dataDir } from '../config';
 
 const adminRouter = Router();
+
+// Curator-accessible endpoint (admin + co_curator)
+adminRouter.post('/curate', (req, res) => {
+    if (!res.locals.isCurator) {
+        return res.status(403).json({ success: false, error: 'Access denied' });
+    }
+
+    const { exhibitionId, isEditorPick, editorNote, editorialNoteEn, editorialNoteFr } = req.body;
+    if (typeof exhibitionId !== 'string' || !exhibitionId.trim()) {
+        return res.status(400).json({ success: false, error: 'Missing exhibitionId' });
+    }
+
+    const exists = db.prepare('SELECT id, triage_status, pinned_at FROM exhibitions WHERE id = ?').get(exhibitionId.trim()) as
+        { id: string; triage_status: string | null; pinned_at: string | null } | undefined;
+    if (!exists) {
+        return res.status(404).json({ success: false, error: 'Exhibition not found' });
+    }
+
+    const cleanNote = (val: unknown): string | null =>
+        typeof val === 'string' && val.trim().length > 0 ? val.trim().slice(0, 240) : null;
+
+    const hasBilingual = typeof editorialNoteEn === 'string' || typeof editorialNoteFr === 'string';
+    const noteEn = hasBilingual ? cleanNote(editorialNoteEn) : cleanNote(editorNote);
+    const noteFr = hasBilingual ? cleanNote(editorialNoteFr) : null;
+    const legacyNote = noteEn || noteFr || null;
+
+    const pinned = isEditorPick === true || isEditorPick === 1 || isEditorPick === 'true' || isEditorPick === 'on';
+    const nowIso = new Date().toISOString();
+    const nextTriageStatus = pinned
+        ? 'pinned'
+        : exists.triage_status === 'pinned'
+            ? 'approved'
+            : (exists.triage_status || 'approved');
+    const nextPinnedAt = pinned ? (exists.pinned_at || nowIso) : exists.pinned_at;
+
+    db.prepare(`
+        UPDATE exhibitions
+        SET is_editor_pick = ?,
+            editor_note = ?,
+            editorial_note_en = ?,
+            editorial_note_fr = ?,
+            triage_status = ?,
+            pinned_at = ?,
+            reviewed_at = ?,
+            reviewed_by_user_id = ?
+        WHERE id = ?
+    `).run(
+        pinned ? 1 : 0,
+        legacyNote,
+        noteEn,
+        noteFr,
+        nextTriageStatus,
+        nextPinnedAt,
+        nowIso,
+        req.session.userId ?? null,
+        exists.id
+    );
+
+    const lang: 'en' | 'fr' = req.session.lang === 'fr' ? 'fr' : 'en';
+    res.json({
+        success: true,
+        exhibitionId: exists.id,
+        isEditorPick: pinned,
+        triageStatus: nextTriageStatus,
+        editorNote: resolveEditorialNote(noteEn, noteFr, null, lang),
+        editorialNoteEn: noteEn,
+        editorialNoteFr: noteFr,
+    });
+});
 
 adminRouter.use((req, res, next) => {
     if (res.locals.isAdmin) {
@@ -69,8 +138,8 @@ adminRouter.post('/add', (req, res) => {
         const isFreeInt = isFree === 'on' ? 1 : 0;
 
         db.prepare(`
-            INSERT INTO exhibitions (id, title, venue_id, start_date, end_date, url, cover_url, is_free, city, updated_at, in_feed)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+            INSERT INTO exhibitions (id, title, venue_id, start_date, end_date, url, cover_url, is_free, city, updated_at, in_feed, source_type, triage_status)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'manual', 'new')
         `).run(exhibitionId, title, venue.id, startDate, endDate, url || null, coverUrl || null, isFreeInt, 'Paris', new Date().toISOString());
 
         console.log(`Manually added exhibition: ${title} (ID: ${exhibitionId})`);
@@ -259,33 +328,6 @@ adminRouter.get('/test-digest', async (req, res) => {
     html += `<div style="margin-top: 40px; padding-top: 20px; border-top: 1px solid #eee; font-size: 12px; color: #999; text-align: center;">${t('digest_receiving_because')} <a href="${unsubscribeLink}" style="color: #999; text-decoration: underline;">${t('digest_unsubscribe')}</a></div></div>`;
 
     res.send(html);
-});
-
-adminRouter.post('/curate', (req, res) => {
-    const { exhibitionId, isEditorPick, editorNote } = req.body;
-    if (typeof exhibitionId !== 'string' || !exhibitionId.trim()) {
-        return res.status(400).json({ success: false, error: 'Missing exhibitionId' });
-    }
-
-    const exists = db.prepare('SELECT id FROM exhibitions WHERE id = ?').get(exhibitionId.trim()) as { id: string } | undefined;
-    if (!exists) {
-        return res.status(404).json({ success: false, error: 'Exhibition not found' });
-    }
-
-    const pinned = isEditorPick === true || isEditorPick === 1 || isEditorPick === 'true' || isEditorPick === 'on';
-    const note = typeof editorNote === 'string' && editorNote.trim().length > 0
-        ? editorNote.trim().slice(0, 240)
-        : null;
-
-    db.prepare('UPDATE exhibitions SET is_editor_pick = ?, editor_note = ? WHERE id = ?')
-        .run(pinned ? 1 : 0, note, exists.id);
-
-    res.json({
-        success: true,
-        exhibitionId: exists.id,
-        isEditorPick: pinned,
-        editorNote: note,
-    });
 });
 
 export default adminRouter;

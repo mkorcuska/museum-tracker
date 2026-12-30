@@ -29,7 +29,7 @@ catalogRouter.get('/', (req, res) => {
     const t = (key: string) => translations[lang][key] || key;
     const now = new Date();
 
-    const data = loadDiscoverData(userId, now);
+    const data = loadDiscoverData(userId, now, lang);
     const presentedRows = data.rows.map(row => ({
         id: row.id,
         cards: row.cards.map(card => {
@@ -86,7 +86,9 @@ catalogRouter.get('/api/exhibition/:id', (req, res) => {
     const userId = req.session.userId;
     const lang = req.session.lang || 'en';
     const t = (key: string) => translations[lang][key] || key;
-    const detail = loadExhibitionDetail(req.params.id, userId, lang, t, new Date());
+    const detail = loadExhibitionDetail(req.params.id, userId, lang, t, new Date(), {
+        includeCuratorFields: Boolean(res.locals.isCurator),
+    });
 
     if (!detail) {
         return res.status(404).json({ error: 'Not found' });
@@ -95,14 +97,16 @@ catalogRouter.get('/api/exhibition/:id', (req, res) => {
     res.json({
         ...detail,
         isAdmin: Boolean(res.locals.isAdmin),
+        isCurator: Boolean(res.locals.isCurator),
         isLoggedIn: Boolean(userId),
     });
 });
 
 catalogRouter.get('/my-list', (req, res) => {
     const userId = req.session.userId;
+    const lang = req.session.lang || 'en';
     const now = new Date();
-    const data = loadDiscoverData(userId, now);
+    const data = loadDiscoverData(userId, now, lang);
 
     const decorate = (list: typeof data.mustSeeShows) =>
         list.map(exhibition => {

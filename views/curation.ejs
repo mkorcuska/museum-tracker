@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="<%= lang %>">
+<%- include('partials/head') %>
+<body class="app-body">
+    <div class="curation-shell">
+        <%- include('partials/app-header') %>
+
+        <main class="curation-main">
+            <header class="curation-header">
+                <div class="curation-title-wrap">
+                    <h1 class="curation-title"><%= t('curation_title') %></h1>
+                    <p class="curation-subtitle">
+                        <%= t('curation_active_pins') %>:
+                        <strong id="curation-pin-count"><%= queue.activePinCount %></strong>
+                    </p>
+                </div>
+
+                <div class="curation-header-actions">
+                    <% if (hasGeminiKey) { %>
+                        <button type="button" id="curation-run-prep-btn" class="cur-btn cur-btn-ghost">
+                            <%= t('curation_run_prep') %>
+                        </button>
+                    <% } %>
+                    <button
+                        type="button"
+                        id="curation-bulk-ok-btn"
+                        class="cur-btn cur-btn-secondary"
+                        <%= queue.shortlistLane.length === 0 ? 'disabled' : '' %>
+                    >
+                        <%= t('curation_mark_remaining_ok') %>
+                    </button>
+                </div>
+            </header>
+
+            <% if (isAdmin) { %>
+                <div class="curation-tabs" role="tablist">
+                    <button
+                        type="button"
+                        class="curation-tab <%= initialTab === 'queue' ? 'active' : '' %>"
+                        data-tab="queue"
+                        role="tab"
+                        aria-selected="<%= initialTab === 'queue' ? 'true' : 'false' %>"
+                    >
+                        <%= t('curation_tab_queue') %>
+                    </button>
+                    <button
+                        type="button"
+                        class="curation-tab <%= initialTab === 'users' ? 'active' : '' %>"
+                        data-tab="users"
+                        role="tab"
+                        aria-selected="<%= initialTab === 'users' ? 'true' : 'false' %>"
+                    >
+                        <%= t('curation_tab_users') %>
+                    </button>
+                </div>
+            <% } %>
+
+            <div id="curation-status-bar" class="curation-status-bar" role="status" aria-live="polite" hidden></div>
+
+            <section id="curation-panel-queue" class="curation-panel" <%= initialTab === 'users' && isAdmin ? 'hidden' : '' %>>
+                <!-- Lane 1: Pending Nominations -->
+                <div class="curation-lane" data-lane="nominations">
+                    <div class="curation-lane-head">
+                        <h2 class="curation-lane-title">
+                            <%= t('curation_lane_nominations') %>
+                            <span class="curation-count" id="count-nominations"><%= queue.nominationsLane.length %></span>
+                        </h2>
+                    </div>
+
+                    <% if (queue.nominationsLane.length === 0) { %>
+                        <p class="curation-empty"><%= t('curation_empty_nominations') %></p>
+                    <% } else { %>
+                        <div class="curation-list" id="list-nominations">
+                            <% queue.nominationsLane.forEach(item => { %>
+                                <article class="cur-row" data-exhibition-id="<%= item.id %>" data-lane="nominations">
+                                    <div class="cur-row-top">
+                                        <% if (item.coverUrl) { %>
+                                            <img src="<%= item.coverUrl %>" alt="" class="cur-thumb" loading="lazy" onerror="this.style.display='none';">
+                                        <% } else { %>
+                                            <div class="cur-thumb cur-thumb-placeholder" aria-hidden="true"></div>
+                                        <% } %>
+
+                                        <div class="cur-meta">
+                                            <div class="cur-title-line">
+                                                <a href="/?show=<%= encodeURIComponent(item.id) %>" target="_blank" rel="noopener" class="cur-title">
+                                                    <%= item.title %>
+                                                </a>
+                                                <span class="cur-badge cur-badge-source"><%= item.sourceType %></span>
+                                            </div>
+                                            <div class="cur-sub">
+                                                <%= item.venueName %><% if (item.arrondissement) { %> · <%= item.arrondissement %><% } %> · <%= item.dateRangeText %>
+                                            </div>
+                                            <div class="cur-nom-list">
+                                                <% item.nominations.forEach(nom => { %>
+                                                    <div class="cur-nom-item">
+                                                        <strong><%= nom.displayName %></strong><% if (nom.note) { %>: “<%= nom.note %>”<% } else { %> <span class="cur-muted">(<%= t('curation_nom_no_note') %>)</span><% } %>
+                                                    </div>
+                                                <% }); %>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div class="cur-notes">
+                                        <div class="cur-notes-inputs">
+                                            <label class="cur-note-field">
+                                                <span class="cur-note-lang">EN</span>
+                                                <input type="text" class="cur-note-en" maxlength="240" value="<%= item.noteEn %>" placeholder="<%= t('drawer_curate_note_placeholder') %>">
+                                            </label>
+                                            <label class="cur-note-field">
+                                                <span class="cur-note-lang">FR</span>
+                                                <input type="text" class="cur-note-fr" maxlength="240" value="<%= item.noteFr %>" placeholder="<%= t('drawer_curate_note_placeholder') %>">
+                                            </label>
+                                        </div>
+                                        <p class="cur-warn" hidden><%= t('drawer_curate_bilingual_hint') %></p>
+                                    </div>
+
+                                    <div class="cur-actions">
+                                        <% if (hasGeminiKey) { %>
+                                            <button type="button" class="cur-btn cur-btn-ghost cur-draft-btn" data-id="<%= item.id %>">
+                                                <%= t('curation_draft_btn') %>
+                                            </button>
+                                        <% } %>
+                                        <div class="cur-actions-right">
+                                            <button type="button" class="cur-btn cur-btn-pin" data-action="pin"><%= t('curation_action_pin') %></button>
+                                            <button type="button" class="cur-btn cur-btn-ok" data-action="ok"><%= t('curation_action_ok') %></button>
+                                            <button type="button" class="cur-btn cur-btn-snooze" data-action="snooze"><%= t('curation_action_snooze') %></button>
+                                            <button type="button" class="cur-btn cur-btn-hide" data-action="hide"><%= t('curation_action_hide') %></button>
+                                        </div>
+                                    </div>
+                                </article>
+                            <% }); %>
+                        </div>
+                    <% } %>
+                </div>
+
+                <!-- Lane 2: AI Shortlist -->
+                <div class="curation-lane" data-lane="shortlist">
+                    <div class="curation-lane-head">
+                        <h2 class="curation-lane-title">
+                            <%= t('curation_lane_shortlist') %>
+                            <span class="curation-count" id="count-shortlist"><%= queue.shortlistLane.length %></span>
+                        </h2>
+                    </div>
+
+                    <% if (queue.shortlistLane.length === 0) { %>
+                        <p class="curation-empty"><%= t('curation_empty_queue') %></p>
+                    <% } else { %>
+                        <div class="curation-list" id="list-shortlist">
+                            <% queue.shortlistLane.forEach(item => { %>
+                                <article class="cur-row" data-exhibition-id="<%= item.id %>" data-lane="shortlist">
+                                    <div class="cur-row-top">
+                                        <% if (item.coverUrl) { %>
+                                            <img src="<%= item.coverUrl %>" alt="" class="cur-thumb" loading="lazy" onerror="this.style.display='none';">
+                                        <% } else { %>
+                                            <div class="cur-thumb cur-thumb-placeholder" aria-hidden="true"></div>
+                                        <% } %>
+
+                                        <div class="cur-meta">
+                                            <div class="cur-title-line">
+                                                <a href="/?show=<%= encodeURIComponent(item.id) %>" target="_blank" rel="noopener" class="cur-title">
+                                                    <%= item.title %>
+                                                </a>
+                                                <% if (item.aiScore !== null) { %>
+                                                    <span class="cur-score" title="AI score"><%= item.aiScore %></span>
+                                                <% } %>
+                                                <span class="cur-badge cur-badge-source"><%= item.sourceType %></span>
+                                            </div>
+                                            <div class="cur-sub">
+                                                <%= item.venueName %><% if (item.arrondissement) { %> · <%= item.arrondissement %><% } %> · <%= item.dateRangeText %>
+                                            </div>
+                                            <% if (item.aiRationale) { %>
+                                                <p class="cur-rationale"><%= item.aiRationale %></p>
+                                            <% } %>
+                                            <% if (item.aiSources.length > 0) { %>
+                                                <div class="cur-sources">
+                                                    <% item.aiSources.forEach(src => { %>
+                                                        <a href="<%= src.url %>" target="_blank" rel="noopener noreferrer" class="cur-source-link"><%= src.title %></a>
+                                                    <% }); %>
+                                                </div>
+                                            <% } %>
+                                        </div>
+                                    </div>
+
+                                    <div class="cur-notes">
+                                        <div class="cur-notes-inputs">
+                                            <label class="cur-note-field">
+                                                <span class="cur-note-lang">EN</span>
+                                                <input type="text" class="cur-note-en" maxlength="240" value="<%= item.noteEn %>" placeholder="<%= t('drawer_curate_note_placeholder') %>">
+                                            </label>
+                                            <label class="cur-note-field">
+                                                <span class="cur-note-lang">FR</span>
+                                                <input type="text" class="cur-note-fr" maxlength="240" value="<%= item.noteFr %>" placeholder="<%= t('drawer_curate_note_placeholder') %>">
+                                            </label>
+                                        </div>
+                                        <p class="cur-warn" hidden><%= t('drawer_curate_bilingual_hint') %></p>
+                                    </div>
+
+                                    <div class="cur-actions">
+                                        <div class="cur-actions-right">
+                                            <button type="button" class="cur-btn cur-btn-pin" data-action="pin"><%= t('curation_action_pin') %></button>
+                                            <button type="button" class="cur-btn cur-btn-ok" data-action="ok"><%= t('curation_action_ok') %></button>
+                                            <button type="button" class="cur-btn cur-btn-snooze" data-action="snooze"><%= t('curation_action_snooze') %></button>
+                                            <button type="button" class="cur-btn cur-btn-hide" data-action="hide"><%= t('curation_action_hide') %></button>
+                                        </div>
+                                    </div>
+                                </article>
+                            <% }); %>
+                        </div>
+                    <% } %>
+                </div>
+
+                <!-- Lane 3: Collapsed Noise / Low Score -->
+                <details class="curation-details curation-lane" data-lane="noise">
+                    <summary class="curation-summary">
+                        <span><%= t('curation_lane_noise') %></span>
+                        <span class="curation-count" id="count-noise"><%= queue.noiseLane.length %></span>
+                    </summary>
+
+                    <% if (queue.noiseLane.length === 0) { %>
+                        <p class="curation-empty"><%= t('curation_empty_noise') %></p>
+                    <% } else { %>
+                        <div class="curation-list" id="list-noise">
+                            <% queue.noiseLane.forEach(item => { %>
+                                <article class="cur-row cur-row-muted" data-exhibition-id="<%= item.id %>" data-lane="noise">
+                                    <div class="cur-row-top">
+                                        <% if (item.coverUrl) { %>
+                                            <img src="<%= item.coverUrl %>" alt="" class="cur-thumb" loading="lazy" onerror="this.style.display='none';">
+                                        <% } else { %>
+                                            <div class="cur-thumb cur-thumb-placeholder" aria-hidden="true"></div>
+                                        <% } %>
+                                        <div class="cur-meta">
+                                            <div class="cur-title-line">
+                                                <a href="/?show=<%= encodeURIComponent(item.id) %>" target="_blank" rel="noopener" class="cur-title">
+                                                    <%= item.title %>
+                                                </a>
+                                                <% if (item.noiseFlag) { %>
+                                                    <span class="cur-badge cur-badge-noise"><%= t('curation_badge_noise') %></span>
+                                                <% } %>
+                                                <% if (item.aiScore !== null) { %>
+                                                    <span class="cur-score is-low"><%= item.aiScore %></span>
+                                                <% } %>
+                                            </div>
+                                            <div class="cur-sub">
+                                                <%= item.venueName %><% if (item.arrondissement) { %> · <%= item.arrondissement %><% } %> · <%= item.dateRangeText %>
+                                            </div>
+                                            <% if (item.aiRationale) { %>
+                                                <p class="cur-rationale"><%= item.aiRationale %></p>
+                                            <% } %>
+                                        </div>
+                                    </div>
+
+                                    <div class="cur-notes">
+                                        <div class="cur-notes-inputs">
+                                            <label class="cur-note-field">
+                                                <span class="cur-note-lang">EN</span>
+                                                <input type="text" class="cur-note-en" maxlength="240" value="<%= item.noteEn %>" placeholder="<%= t('drawer_curate_note_placeholder') %>">
+                                            </label>
+                                            <label class="cur-note-field">
+                                                <span class="cur-note-lang">FR</span>
+                                                <input type="text" class="cur-note-fr" maxlength="240" value="<%= item.noteFr %>" placeholder="<%= t('drawer_curate_note_placeholder') %>">
+                                            </label>
+                                        </div>
+                                        <p class="cur-warn" hidden><%= t('drawer_curate_bilingual_hint') %></p>
+                                    </div>
+
+                                    <div class="cur-actions">
+                                        <div class="cur-actions-right">
+                                            <button type="button" class="cur-btn cur-btn-pin" data-action="pin"><%= t('curation_action_pin') %></button>
+                                            <button type="button" class="cur-btn cur-btn-ok" data-action="ok"><%= t('curation_action_ok') %></button>
+                                            <button type="button" class="cur-btn cur-btn-hide" data-action="hide"><%= t('curation_action_hide') %></button>
+                                        </div>
+                                    </div>
+                                </article>
+                            <% }); %>
+                        </div>
+                    <% } %>
+                </details>
+
+                <!-- Currently Pinned (editable) -->
+                <details class="curation-details curation-lane" data-lane="pinned">
+                    <summary class="curation-summary">
+                        <span><%= t('curation_lane_pinned') %></span>
+                        <span class="curation-count" id="count-pinned"><%= queue.pinnedLane.length %></span>
+                    </summary>
+
+                    <% if (queue.pinnedLane.length === 0) { %>
+                        <p class="curation-empty"><%= t('empty_under_the_radar') %></p>
+                    <% } else { %>
+                        <div class="curation-list" id="list-pinned">
+                            <% queue.pinnedLane.forEach(item => { %>
+                                <article class="cur-row" data-exhibition-id="<%= item.id %>" data-lane="pinned">
+                                    <div class="cur-row-top">
+                                        <% if (item.coverUrl) { %>
+                                            <img src="<%= item.coverUrl %>" alt="" class="cur-thumb" loading="lazy" onerror="this.style.display='none';">
+                                        <% } else { %>
+                                            <div class="cur-thumb cur-thumb-placeholder" aria-hidden="true"></div>
+                                        <% } %>
+                                        <div class="cur-meta">
+                                            <div class="cur-title-line">
+                                                <a href="/?show=<%= encodeURIComponent(item.id) %>" target="_blank" rel="noopener" class="cur-title">
+                                                    <%= item.title %>
+                                                </a>
+                                            </div>
+                                            <div class="cur-sub">
+                                                <%= item.venueName %><% if (item.arrondissement) { %> · <%= item.arrondissement %><% } %> · <%= item.dateRangeText %>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div class="cur-notes">
+                                        <div class="cur-notes-inputs">
+                                            <label class="cur-note-field">
+                                                <span class="cur-note-lang">EN</span>
+                                                <input type="text" class="cur-note-en" maxlength="240" value="<%= item.noteEn %>" placeholder="<%= t('drawer_curate_note_placeholder') %>">
+                                            </label>
+                                            <label class="cur-note-field">
+                                                <span class="cur-note-lang">FR</span>
+                                                <input type="text" class="cur-note-fr" maxlength="240" value="<%= item.noteFr %>" placeholder="<%= t('drawer_curate_note_placeholder') %>">
+                                            </label>
+                                        </div>
+                                        <p class="cur-warn" hidden><%= t('drawer_curate_bilingual_hint') %></p>
+                                    </div>
+
+                                    <div class="cur-actions">
+                                        <div class="cur-actions-right">
+                                            <button type="button" class="cur-btn cur-btn-pin" data-action="pin"><%= t('save_changes') %></button>
+                                            <button type="button" class="cur-btn cur-btn-hide" data-action="unpin"><%= t('curation_action_unpin') %></button>
+                                        </div>
+                                    </div>
+                                </article>
+                            <% }); %>
+                        </div>
+                    <% } %>
+                </details>
+            </section>
+
+            <% if (isAdmin) { %>
+                <section id="curation-panel-users" class="curation-panel" <%= initialTab === 'users' ? '' : 'hidden' %>>
+                    <div class="cur-users-toolbar">
+                        <input
+                            type="search"
+                            id="cur-users-search"
+                            class="cur-users-search"
+                            placeholder="<%= t('curation_users_search') %>"
+                        >
+                    </div>
+                    <div class="cur-users-list" id="cur-users-list">
+                        <% users.forEach(u => { %>
+                            <div class="cur-user-row" data-user-id="<%= u.id %>">
+                                <div class="cur-user-email">
+                                    <strong><%= u.email %></strong>
+                                    <span class="cur-muted"><%= u.lang.toUpperCase() %></span>
+                                </div>
+                                <div class="cur-user-controls">
+                                    <input
+                                        type="text"
+                                        class="cur-user-name"
+                                        value="<%= u.name %>"
+                                        maxlength="80"
+                                        placeholder="<%= t('curation_users_name_placeholder') %>"
+                                    >
+                                    <select class="cur-user-role">
+                                        <option value="user" <%= u.role === 'user' ? 'selected' : '' %>>user</option>
+                                        <option value="contributor" <%= u.role === 'contributor' ? 'selected' : '' %>>contributor</option>
+                                        <option value="co_curator" <%= u.role === 'co_curator' ? 'selected' : '' %>>co_curator</option>
+                                        <option value="admin" <%= u.role === 'admin' ? 'selected' : '' %>>admin</option>
+                                    </select>
+                                    <button type="button" class="cur-btn cur-btn-pin cur-user-save"><%= t('curation_users_save') %></button>
+                                </div>
+                            </div>
+                        <% }); %>
+                    </div>
+                </section>
+            <% } %>
+        </main>
+    </div>
+
+    <script>
+        window.curationConfig = {
+            isAdmin: <%= isAdmin ? 'true' : 'false' %>,
+            labels: {
+                saved: <%- JSON.stringify(t('drawer_curate_saved')) %>,
+                error: <%- JSON.stringify(t('toast_error')) %>,
+                drafting: <%- JSON.stringify(t('curation_drafting')) %>,
+                draftBtn: <%- JSON.stringify(t('curation_draft_btn')) %>,
+                prepRunning: <%- JSON.stringify(t('curation_prep_running')) %>,
+                prepBtn: <%- JSON.stringify(t('curation_run_prep')) %>,
+                bulkOkDone: <%- JSON.stringify(t('curation_bulk_ok_done')) %>,
+                userSaved: <%- JSON.stringify(t('curation_users_saved_msg')) %>,
+                userNamePlaceholder: <%- JSON.stringify(t('curation_users_name_placeholder')) %>,
+                saveBtn: <%- JSON.stringify(t('curation_users_save')) %>,
+                snoozedUntil: <%- JSON.stringify(t('curation_snoozed_until')) %>,
+                noUsers: <%- JSON.stringify(t('curation_users_empty')) %>
+            }
+        };
+    </script>
+    <script src="/curation.js"></script>
+</body>
+</html>

@@ -66,11 +66,13 @@
         const isSeen = currentDetail.userPriority === 'Seen';
 
         const mustBtn = el('detail-must-see-btn');
+        const mustIcon = el('detail-must-see-icon');
         const mustLabel = el('detail-must-see-label');
         if (mustBtn && mustLabel) {
             mustBtn.classList.toggle('active', isMustSee);
             mustBtn.setAttribute('aria-pressed', isMustSee ? 'true' : 'false');
-            mustLabel.textContent = isMustSee ? (labels.onList || 'On List') : (labels.mustSee || 'Must See');
+            if (mustIcon) mustIcon.textContent = isMustSee ? '✓' : '+';
+            mustLabel.textContent = isMustSee ? (labels.onList || 'On List') : (labels.mustSee || 'List');
         }
 
         const seenBtn = el('detail-seen-btn');
@@ -241,14 +243,23 @@
         const curatePanel = el('detail-curate-panel');
         const curateToggle = el('detail-curate-toggle');
         const curatePin = el('detail-curate-pin');
-        const curateNote = el('detail-curate-note');
         if (curatePanel) curatePanel.hidden = true;
         if (curateToggle) {
             curateToggle.classList.remove('active');
             curateToggle.setAttribute('aria-expanded', 'false');
         }
+        const curateNoteEn = el('detail-curate-note-en');
+        const curateNoteFr = el('detail-curate-note-fr');
+        const curateWarn = el('detail-curate-warn');
         if (curatePin) curatePin.checked = Boolean(data.isEditorPick);
-        if (curateNote) curateNote.value = data.editorNote || '';
+        if (curateNoteEn) curateNoteEn.value = data.editorialNoteEn || '';
+        if (curateNoteFr) curateNoteFr.value = data.editorialNoteFr || '';
+        if (curateWarn) {
+            const missingOne = Boolean(data.isEditorPick) && !(
+                curateNoteEn && curateNoteEn.value.trim() && curateNoteFr && curateNoteFr.value.trim()
+            );
+            curateWarn.hidden = !missingOne;
+        }
 
         renderFooterState();
 
@@ -552,24 +563,51 @@
         }
 
         const curateSave = el('detail-curate-save');
+        const updateCurateWarn = () => {
+            const pinEl = el('detail-curate-pin');
+            const enEl = el('detail-curate-note-en');
+            const frEl = el('detail-curate-note-fr');
+            const warnEl = el('detail-curate-warn');
+            if (!warnEl) return;
+            const missingOne = Boolean(pinEl && pinEl.checked) && !(
+                enEl && enEl.value.trim() && frEl && frEl.value.trim()
+            );
+            warnEl.hidden = !missingOne;
+        };
+        ['detail-curate-pin', 'detail-curate-note-en', 'detail-curate-note-fr'].forEach(id => {
+            const field = el(id);
+            if (field) {
+                field.addEventListener('input', updateCurateWarn);
+                field.addEventListener('change', updateCurateWarn);
+            }
+        });
         if (curateSave) {
             curateSave.addEventListener('click', async () => {
                 if (!currentDetail) return;
                 const pinEl = el('detail-curate-pin');
-                const noteEl = el('detail-curate-note');
+                const noteEnEl = el('detail-curate-note-en');
+                const noteFrEl = el('detail-curate-note-fr');
                 const isEditorPick = Boolean(pinEl && pinEl.checked);
-                const editorNote = noteEl ? noteEl.value.trim() : '';
+                const editorialNoteEn = noteEnEl ? noteEnEl.value.trim() : '';
+                const editorialNoteFr = noteFrEl ? noteFrEl.value.trim() : '';
 
                 try {
                     const res = await fetch('/admin/curate', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ exhibitionId: currentDetail.id, isEditorPick, editorNote }),
+                        body: JSON.stringify({
+                            exhibitionId: currentDetail.id,
+                            isEditorPick,
+                            editorialNoteEn,
+                            editorialNoteFr,
+                        }),
                     });
                     if (!res.ok) throw new Error(`HTTP ${res.status}`);
                     const saved = await res.json();
                     currentDetail.isEditorPick = Boolean(saved.isEditorPick);
                     currentDetail.editorNote = saved.editorNote || null;
+                    currentDetail.editorialNoteEn = saved.editorialNoteEn || null;
+                    currentDetail.editorialNoteFr = saved.editorialNoteFr || null;
                     cache.set(currentDetail.id, currentDetail);
                     renderDetail(currentDetail);
                     emitUpdate({
