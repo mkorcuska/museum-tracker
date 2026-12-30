@@ -3,6 +3,7 @@ import crypto from 'crypto';
 import * as fs from 'fs';
 import { join } from 'path';
 import db from '../database';
+import { scheduleUntaggedParisTagging } from '../backfillTags';
 import { getBerlinExhibitions, rebuildBerlinMapping } from '../fetchBerlin';
 import { getParisExhibitions, VALID_KEYWORDS } from '../fetchExhibitions';
 import { Venue } from '../types';
@@ -73,6 +74,7 @@ adminRouter.post('/add', (req, res) => {
         `).run(exhibitionId, title, venue.id, startDate, endDate, url || null, coverUrl || null, isFreeInt, 'Paris', new Date().toISOString());
 
         console.log(`Manually added exhibition: ${title} (ID: ${exhibitionId})`);
+        void scheduleUntaggedParisTagging();
 
         res.redirect('/');
     } catch (err) {
@@ -157,6 +159,9 @@ adminRouter.post('/refresh', async (req, res) => {
     }
 
     await Promise.all(syncPromises);
+    if (ACTIVE_CITIES.includes('paris')) {
+        void scheduleUntaggedParisTagging();
+    }
     res.redirect('/admin');
 });
 

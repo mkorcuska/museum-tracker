@@ -6,6 +6,7 @@ import connectSqlite3 from 'connect-sqlite3';
 
 // 2. LOCAL IMPORTS
 import db from './database';
+import { scheduleUntaggedParisTagging } from './backfillTags';
 import { getBerlinExhibitions } from './fetchBerlin';
 import { getParisExhibitions } from './fetchExhibitions';
 import { PRIORITIES } from './types';
@@ -108,6 +109,30 @@ app.use('/admin', adminRouter);
 // SERVER STARTUP
 // ==========================================
 const PORT = Number(process.env.PORT) || 3000;
+const CATALOG_REFRESH_CHECK_MS = 6 * 60 * 60 * 1000; // Check every 6 hours; syncCityIfNeeded fetches only after 24h
+
+async function syncCatalogsAndTag(label: string): Promise<void> {
+    try {
+        const syncPromises = [];
+        if (ACTIVE_CITIES.includes('paris')) {
+            syncPromises.push(
+                getParisExhibitions().then(d => console.log(`${label} sync complete. Found ${d.length} Paris exhibitions.`))
+            );
+        }
+        if (ACTIVE_CITIES.includes('berlin')) {
+            syncPromises.push(
+                getBerlinExhibitions().then(d => console.log(`${label} sync complete. Found ${d.length} Berlin exhibitions.`))
+            );
+        }
+
+        await Promise.all(syncPromises);
+        if (ACTIVE_CITIES.includes('paris')) {
+            void scheduleUntaggedParisTagging();
+        }
+    } catch (err) {
+        console.error(`⚠️ ${label} background sync failed. Running with cached/DB data if available.`, err);
+    }
+}
 
 app.listen(PORT, '0.0.0.0', (err?: Error) => {
     if (err) {
@@ -124,15 +149,12 @@ app.listen(PORT, '0.0.0.0', (err?: Error) => {
 
     console.log("Checking for initial data sync in background...");
     // Delay the initial sync slightly so Render's port scanner can connect first
-    setTimeout(async () => {
-        try {
-            const syncPromises = [];
-            if (ACTIVE_CITIES.includes('paris')) syncPromises.push(getParisExhibitions().then(d => console.log(`Initial sync complete. Found ${d.length} Paris exhibitions.`)));
-            if (ACTIVE_CITIES.includes('berlin')) syncPromises.push(getBerlinExhibitions().then(d => console.log(`Initial sync complete. Found ${d.length} Berlin exhibitions.`)));
-
-            await Promise.all(syncPromises);
-        } catch (err) {
-            console.error("⚠️ Background sync failed. Running with cached/DB data if available.", err);
-        }
+    setTimeout(() => {
+        void syncCatalogsAndTag('Initial');
     }, 1000);
+
+    // Periodically check so long-running instances refresh after 24h and auto-tag new shows
+    setInterval(() => {
+        void syncCatalogsAndTag('Scheduled');
+    }, CATALOG_REFRESH_CHECK_MS).unref();
 });

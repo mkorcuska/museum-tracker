@@ -1,5 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import Database from 'better-sqlite3';
 import {
     EXHIBITION_TAGS,
     TAG_GROUPS,
@@ -14,8 +15,10 @@ import {
     DailyQuotaError,
     buildBatchTaggingPrompt,
     buildTaggingPrompt,
+    scheduleUntaggedParisTagging,
     tagExhibitionBatchWithGemini,
     tagExhibitionWithGemini,
+    tagUntaggedParisExhibitions,
 } from './backfillTags';
 
 describe('Exhibition tag taxonomy', () => {
@@ -279,5 +282,239 @@ describe('Gemini tagging helpers', () => {
             DailyQuotaError
         );
         assert.equal(attempts, 1);
+    });
+});
+
+function createTagTestDb(): Database.Database {
+    const testDb = new Database(':memory:');
+    testDb.exec(`
+        CREATE TABLE venues (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL
+        );
+        CREATE TABLE exhibitions (
+            id TEXT PRIMARY KEY,
+            title TEXT NOT NULL,
+            venue_id TEXT NOT NULL,
+            start_date TEXT,
+            end_date TEXT,
+            city TEXT,
+            in_feed INTEGER DEFAULT 0,
+            lead_text TEXT,
+            description TEXT,
+            tags TEXT,
+            FOREIGN KEY (venue_id) REFERENCES venues(id)
+        );
+        INSERT INTO venues (id, name) VALUES ('v-paris', 'Musée d''Orsay'), ('v-berlin', 'Hamburger Bahnhof');
+    `);
+    return testDb;
+}
+
+const silentLogger = {
+    log: () => {},
+    error: () => {},
+};
+
+describe('Automatic background tagging', () => {
+    it('skips quietly when API key is missing and does not call fetch', async () => {
+        const testDb = createTagTestDb();
+        testDb.prepare(`
+            INSERT INTO exhibitions (id, title, venue_id, start_date, end_date, city, in_feed, tags)
+            VALUES ('p1', 'Show 1', 'v-paris', '2026-01-01', '2026-06-01', 'Paris', 1, NULL)
+        `).run();
+
+        let fetchCalled = false;
+        const summary = await tagUntaggedParisExhibitions({
+            apiKey: '',
+            database: testDb,
+            logger: silentLogger,
+            fetchFn: async () => {
+                fetchCalled = true;
+                throw new Error('fetch should not be called');
+            },
+        });
+
+        assert.equal(summary.skippedReason, 'missing_api_key');
+        assert.equal(fetchCalled, false);
+        const row = testDb.prepare('SELECT tags FROM exhibitions WHERE id = ?').get('p1') as { tags: string | null };
+        assert.equal(row.tags, null);
+        testDb.close();
+    });
+
+    it('tags only active and manual untagged Paris rows and leaves others untouched', async () => {
+        const testDb = createTagTestDb();
+        const insert = testDb.prepare(`
+            INSERT INTO exhibitions (id, title, venue_id, start_date, end_date, city, in_feed, tags)
+            VALUES (?, ?, ?, '2026-01-01', ?, ?, ?, ?)
+        `);
+        insert.run('active-untagged', 'Photo Retrospective', 'v-paris', '2026-05-01', 'Paris', 1, null);
+        insert.run('manual-untagged', 'Manual Gallery Show', 'v-paris', '2026-05-15', 'Paris', 0, null);
+        insert.run('active-tagged', 'Already Tagged', 'v-paris', '2026-06-01', 'Paris', 1, '["Painting"]');
+        insert.run('inactive-untagged', 'Old Feed Show', 'v-paris', '2026-04-01', 'Paris', 0, null);
+        insert.run('berlin-untagged', 'Berlin Show', 'v-berlin', '2026-06-01', 'Berlin', 1, null);
+
+        const requestedIds: string[] = [];
+        const mockFetch: typeof fetch = async (_input, init) => {
+            const body = JSON.parse(String(init?.body));
+            const prompt: string = body.contents[0].parts[0].text;
+            const jsonText = prompt.split('Exhibitions (JSON):\n')[1];
+            const items = JSON.parse(jsonText) as Array<{ id: string }>;
+            const ids = items.map(item => item.id);
+            requestedIds.push(...ids);
+
+            const payload = ids.map(id => ({
+                id,
+                tags: id === 'manual-untagged' ? ['Contemporary', 'Sculpture & Installation'] : ['Photography'],
+            }));
+            return new Response(
+                JSON.stringify({
+                    candidates: [{ content: { parts: [{ text: JSON.stringify(payload) }] } }],
+                }),
+                { status: 200, headers: { 'Content-Type': 'application/json' } }
+            );
+        };
+
+        const summary = await tagUntaggedParisExhibitions({
+            apiKey: 'test-key',
+            database: testDb,
+            logger: silentLogger,
+            batchSize: 20,
+            delayMs: 0,
+            fetchFn: mockFetch,
+            sleepFn: async () => {},
+        });
+
+        assert.equal(summary.totalFound, 2);
+        assert.equal(summary.succeeded, 2);
+        assert.equal(summary.failed, 0);
+        assert.deepEqual(requestedIds.sort(), ['active-untagged', 'manual-untagged']);
+
+        const getTags = (id: string) =>
+            (testDb.prepare('SELECT tags FROM exhibitions WHERE id = ?').get(id) as { tags: string | null }).tags;
+        assert.equal(getTags('active-untagged'), '["Photography"]');
+        assert.equal(getTags('manual-untagged'), '["Contemporary","Sculpture & Installation"]');
+        assert.equal(getTags('active-tagged'), '["Painting"]');
+        assert.equal(getTags('inactive-untagged'), null);
+        assert.equal(getTags('berlin-untagged'), null);
+        testDb.close();
+    });
+
+    it('coalesces concurrent scheduleUntaggedParisTagging calls and runs one follow-up pass', async () => {
+        const testDb = createTagTestDb();
+        testDb.prepare(`
+            INSERT INTO exhibitions (id, title, venue_id, start_date, end_date, city, in_feed, tags)
+            VALUES ('first', 'First Show', 'v-paris', '2026-01-01', '2026-06-01', 'Paris', 1, NULL)
+        `).run();
+
+        let callCount = 0;
+        let releaseFirst!: () => void;
+        const firstGate = new Promise<void>(resolve => { releaseFirst = resolve; });
+
+        const mockFetch: typeof fetch = async (_input, init) => {
+            callCount++;
+            if (callCount === 1) {
+                await firstGate;
+            }
+            const body = JSON.parse(String(init?.body));
+            const prompt: string = body.contents[0].parts[0].text;
+            const jsonText = prompt.split('Exhibitions (JSON):\n')[1];
+            const items = JSON.parse(jsonText) as Array<{ id: string }>;
+            const payload = items.map(item => ({ id: item.id, tags: ['Modern Art'] }));
+            return new Response(
+                JSON.stringify({
+                    candidates: [{ content: { parts: [{ text: JSON.stringify(payload) }] } }],
+                }),
+                { status: 200, headers: { 'Content-Type': 'application/json' } }
+            );
+        };
+
+        const p1 = scheduleUntaggedParisTagging({
+            apiKey: 'test-key',
+            database: testDb,
+            logger: silentLogger,
+            delayMs: 0,
+            fetchFn: mockFetch,
+            sleepFn: async () => {},
+        });
+
+        // Insert a second show mid-flight and schedule again
+        testDb.prepare(`
+            INSERT INTO exhibitions (id, title, venue_id, start_date, end_date, city, in_feed, tags)
+            VALUES ('second', 'Second Show', 'v-paris', '2026-01-01', '2026-06-01', 'Paris', 1, NULL)
+        `).run();
+
+        const p2 = scheduleUntaggedParisTagging({
+            apiKey: 'test-key',
+            database: testDb,
+            logger: silentLogger,
+            delayMs: 0,
+            fetchFn: mockFetch,
+            sleepFn: async () => {},
+        });
+
+        assert.equal(p1, p2);
+        releaseFirst();
+        await p1;
+
+        assert.equal(callCount, 2);
+        const getTags = (id: string) =>
+            (testDb.prepare('SELECT tags FROM exhibitions WHERE id = ?').get(id) as { tags: string | null }).tags;
+        assert.equal(getTags('first'), '["Modern Art"]');
+        assert.equal(getTags('second'), '["Modern Art"]');
+        testDb.close();
+    });
+
+    it('skips follow-up pass when the first pass stops on daily quota', async () => {
+        const testDb = createTagTestDb();
+        testDb.prepare(`
+            INSERT INTO exhibitions (id, title, venue_id, start_date, end_date, city, in_feed, tags)
+            VALUES ('q1', 'Quota Show', 'v-paris', '2026-01-01', '2026-06-01', 'Paris', 1, NULL)
+        `).run();
+
+        let callCount = 0;
+        let releaseFirst!: () => void;
+        const firstGate = new Promise<void>(resolve => { releaseFirst = resolve; });
+
+        const mockFetch: typeof fetch = async () => {
+            callCount++;
+            if (callCount === 1) {
+                await firstGate;
+            }
+            return new Response(
+                JSON.stringify({
+                    error: {
+                        code: 429,
+                        message: 'Daily quota exceeded',
+                        details: [{ quotaId: 'GenerateRequestsPerDayPerProjectPerModel-FreeTier' }],
+                    },
+                }),
+                { status: 429, headers: { 'Content-Type': 'application/json' } }
+            );
+        };
+
+        const p1 = scheduleUntaggedParisTagging({
+            apiKey: 'test-key',
+            database: testDb,
+            logger: silentLogger,
+            delayMs: 0,
+            fetchFn: mockFetch,
+            sleepFn: async () => {},
+        });
+        const p2 = scheduleUntaggedParisTagging({
+            apiKey: 'test-key',
+            database: testDb,
+            logger: silentLogger,
+            delayMs: 0,
+            fetchFn: mockFetch,
+            sleepFn: async () => {},
+        });
+
+        assert.equal(p1, p2);
+        releaseFirst();
+        const summary = await p1;
+
+        assert.equal(callCount, 1);
+        assert.equal(summary?.abortedForQuota, true);
+        testDb.close();
     });
 });

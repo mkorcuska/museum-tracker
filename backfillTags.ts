@@ -409,27 +409,65 @@ function printDistribution(
     }
 }
 
-async function runCli(): Promise<void> {
-    const options = parseArgs(process.argv.slice(2));
-    if (options.help) {
-        printHelp();
-        return;
-    }
+export interface TagUntaggedOptions {
+    apiKey?: string;
+    model?: string;
+    batchSize?: number;
+    delayMs?: number;
+    concurrency?: number;
+    limit?: number | null;
+    dryRun?: boolean;
+    includeInactive?: boolean;
+    fetchFn?: typeof fetch;
+    sleepFn?: (ms: number) => Promise<void>;
+    database?: Pick<typeof db, 'prepare' | 'transaction'>;
+    logger?: Pick<Console, 'log' | 'error'>;
+}
 
-    if (options.hydrateCache) {
-        const count = hydrateParisCatalogFromCache();
-        console.log(`Hydrated ${count} Paris records from local exhibitions_cache.json.`);
-    }
+export interface TaggingRunSummary {
+    skippedReason?: 'missing_api_key' | 'no_untagged';
+    totalFound: number;
+    succeeded: number;
+    failed: number;
+    emptyCount: number;
+    abortedForQuota: boolean;
+    frequency: Map<ExhibitionTag, number>;
+}
 
-    const apiKey = process.env.GEMINI_API_KEY?.trim();
+const MAX_CHAINED_BACKGROUND_PASSES = 3;
+let backgroundTaggingPromise: Promise<TaggingRunSummary | null> | null = null;
+let backgroundTaggingRerunRequested = false;
+
+export async function tagUntaggedParisExhibitions(
+    options: TagUntaggedOptions = {}
+): Promise<TaggingRunSummary> {
+    const frequency = new Map<ExhibitionTag, number>(EXHIBITION_TAGS.map(tag => [tag, 0]));
+    const apiKey = (options.apiKey !== undefined ? options.apiKey : process.env.GEMINI_API_KEY)?.trim() || '';
     if (!apiKey) {
-        console.error('Missing GEMINI_API_KEY in environment (.env). Set GEMINI_API_KEY and re-run.');
-        process.exitCode = 1;
-        return;
+        return {
+            skippedReason: 'missing_api_key',
+            totalFound: 0,
+            succeeded: 0,
+            failed: 0,
+            emptyCount: 0,
+            abortedForQuota: false,
+            frequency,
+        };
     }
+
+    const targetDb = options.database ?? db;
+    const logger = options.logger ?? console;
+    const sleepFn = options.sleepFn ?? defaultSleep;
+    const batchSize = options.batchSize ?? DEFAULT_BATCH_SIZE;
+    const delayMs = options.delayMs ?? DEFAULT_DELAY_MS;
+    const concurrency = options.concurrency ?? 5;
+    const dryRun = options.dryRun ?? false;
+    const includeInactive = options.includeInactive ?? false;
+    const limit = options.limit ?? null;
+    const model = options.model || process.env.GEMINI_TAG_MODEL || DEFAULT_GEMINI_MODEL;
 
     const whereClauses = ["e.city = 'Paris'", 'e.tags IS NULL'];
-    if (!options.includeInactive) {
+    if (!includeInactive) {
         whereClauses.push("(e.in_feed = 1 OR e.id LIKE 'manual-%')");
     }
 
@@ -442,26 +480,31 @@ async function runCli(): Promise<void> {
     `;
 
     const params: number[] = [];
-    if (options.limit !== null) {
+    if (limit !== null) {
         sql += ' LIMIT ?';
-        params.push(options.limit);
+        params.push(limit);
     }
 
-    const rows = db.prepare(sql).all(...params) as ExhibitionToTagRow[];
+    const rows = targetDb.prepare(sql).all(...params) as ExhibitionToTagRow[];
     if (rows.length === 0) {
-        console.log('No untagged Paris exhibitions found (WHERE tags IS NULL).');
-        return;
+        return {
+            skippedReason: 'no_untagged',
+            totalFound: 0,
+            succeeded: 0,
+            failed: 0,
+            emptyCount: 0,
+            abortedForQuota: false,
+            frequency,
+        };
     }
 
-    const model = process.env.GEMINI_TAG_MODEL || DEFAULT_GEMINI_MODEL;
-    const updateStmt = db.prepare('UPDATE exhibitions SET tags = ? WHERE id = ?');
-    const saveBatch = db.transaction((entries: Array<[string, ExhibitionTag[]]>) => {
+    const updateStmt = targetDb.prepare('UPDATE exhibitions SET tags = ? WHERE id = ?');
+    const saveBatch = targetDb.transaction((entries: Array<[string, ExhibitionTag[]]>) => {
         for (const [id, tags] of entries) {
             updateStmt.run(JSON.stringify(tags), id);
         }
     });
 
-    const frequency = new Map<ExhibitionTag, number>(EXHIBITION_TAGS.map(tag => [tag, 0]));
     let emptyCount = 0;
     let succeeded = 0;
     let failed = 0;
@@ -478,14 +521,14 @@ async function runCli(): Promise<void> {
         succeeded++;
     };
 
-    if (options.batchSize > 1) {
+    if (batchSize > 1) {
         const batches: ExhibitionToTagRow[][] = [];
-        for (let i = 0; i < rows.length; i += options.batchSize) {
-            batches.push(rows.slice(i, i + options.batchSize));
+        for (let i = 0; i < rows.length; i += batchSize) {
+            batches.push(rows.slice(i, i + batchSize));
         }
-        console.log(
-            `Tagging ${rows.length} Paris exhibition(s) in ${batches.length} batch(es) of up to ${options.batchSize} ` +
-            `with ${model} (delay: ${options.delayMs}ms${options.dryRun ? ', dry-run' : ''})...`
+        logger.log(
+            `Tagging ${rows.length} Paris exhibition(s) in ${batches.length} batch(es) of up to ${batchSize} ` +
+            `with ${model} (delay: ${delayMs}ms${dryRun ? ', dry-run' : ''})...`
         );
 
         for (let b = 0; b < batches.length; b++) {
@@ -499,46 +542,51 @@ async function runCli(): Promise<void> {
             }));
 
             try {
-                const tagMap = await tagExhibitionBatchWithGemini(input, { apiKey, model });
+                const tagMap = await tagExhibitionBatchWithGemini(input, {
+                    apiKey,
+                    model,
+                    fetchFn: options.fetchFn,
+                    sleepFn,
+                });
                 const matchedEntries: Array<[string, ExhibitionTag[]]> = [];
                 for (const row of batch) {
                     const tags = tagMap.get(row.id);
                     if (tags === undefined) {
                         failed++;
-                        console.error(`  OMITTED ${row.id} (${row.title}) — left NULL for retry`);
+                        logger.error(`  OMITTED ${row.id} (${row.title}) — left NULL for retry`);
                         continue;
                     }
                     matchedEntries.push([row.id, tags]);
                     recordTags(tags);
                 }
 
-                if (!options.dryRun && matchedEntries.length > 0) {
+                if (!dryRun && matchedEntries.length > 0) {
                     saveBatch(matchedEntries);
                 }
 
                 const omitted = batch.length - matchedEntries.length;
-                console.log(
+                logger.log(
                     `Batch ${b + 1}/${batches.length}: ${matchedEntries.length}/${batch.length} tagged` +
                     (omitted > 0 ? ` (${omitted} omitted)` : '')
                 );
             } catch (err) {
                 const message = err instanceof Error ? err.message : String(err);
                 if (err instanceof DailyQuotaError) {
-                    console.error(`Batch ${b + 1}/${batches.length} stopped — ${message}`);
+                    logger.error(`Batch ${b + 1}/${batches.length} stopped — ${message}`);
                     failed += rows.length - succeeded - failed;
                     abortedForQuota = true;
                     break;
                 }
                 failed += batch.length;
-                console.error(`Batch ${b + 1}/${batches.length} FAILED (${batch.length} left NULL for retry): ${message}`);
+                logger.error(`Batch ${b + 1}/${batches.length} FAILED (${batch.length} left NULL for retry): ${message}`);
             }
 
-            if (b < batches.length - 1 && options.delayMs > 0) {
-                await defaultSleep(options.delayMs);
+            if (b < batches.length - 1 && delayMs > 0) {
+                await sleepFn(delayMs);
             }
         }
     } else {
-        console.log(`Tagging ${rows.length} Paris exhibition(s) with ${model} (single-item mode, concurrency: ${options.concurrency}${options.dryRun ? ', dry-run' : ''})...`);
+        logger.log(`Tagging ${rows.length} Paris exhibition(s) with ${model} (single-item mode, concurrency: ${concurrency}${dryRun ? ', dry-run' : ''})...`);
         let nextIndex = 0;
 
         async function worker(): Promise<void> {
@@ -553,37 +601,127 @@ async function runCli(): Promise<void> {
                             leadText: row.lead_text,
                             description: row.description,
                         },
-                        { apiKey: apiKey!, model }
+                        { apiKey, model, fetchFn: options.fetchFn, sleepFn }
                     );
 
-                    if (!options.dryRun) {
+                    if (!dryRun) {
                         updateStmt.run(JSON.stringify(tags), row.id);
                     }
 
                     recordTags(tags);
-                    console.log(`[${idx + 1}/${rows.length}] ${row.title} (${row.venue_name}) -> ${JSON.stringify(tags)}`);
+                    logger.log(`[${idx + 1}/${rows.length}] ${row.title} (${row.venue_name}) -> ${JSON.stringify(tags)}`);
                 } catch (err) {
                     const message = err instanceof Error ? err.message : String(err);
                     if (err instanceof DailyQuotaError) {
                         abortedForQuota = true;
-                        console.error(`[${idx + 1}/${rows.length}] Stopped — ${message}`);
+                        logger.error(`[${idx + 1}/${rows.length}] Stopped — ${message}`);
                         return;
                     }
                     failed++;
-                    console.error(`[${idx + 1}/${rows.length}] FAILED ${row.id} (${row.title}): ${message}`);
+                    logger.error(`[${idx + 1}/${rows.length}] FAILED ${row.id} (${row.title}): ${message}`);
                 }
             }
         }
 
-        const workerCount = Math.min(options.concurrency, rows.length);
+        const workerCount = Math.min(concurrency, rows.length);
         await Promise.all(Array.from({ length: workerCount }, () => worker()));
         if (abortedForQuota) {
             failed = rows.length - succeeded;
         }
     }
 
-    printDistribution(succeeded, failed, emptyCount, frequency);
-    if (failed > 0 || abortedForQuota) {
+    return {
+        totalFound: rows.length,
+        succeeded,
+        failed,
+        emptyCount,
+        abortedForQuota,
+        frequency,
+    };
+}
+
+export function scheduleUntaggedParisTagging(
+    options: TagUntaggedOptions = {}
+): Promise<TaggingRunSummary | null> {
+    const apiKey = (options.apiKey !== undefined ? options.apiKey : process.env.GEMINI_API_KEY)?.trim() || '';
+    if (!apiKey) {
+        return Promise.resolve(null);
+    }
+
+    if (backgroundTaggingPromise) {
+        backgroundTaggingRerunRequested = true;
+        return backgroundTaggingPromise;
+    }
+
+    const logger = options.logger ?? console;
+    backgroundTaggingPromise = (async () => {
+        let lastSummary: TaggingRunSummary | null = null;
+        try {
+            for (let pass = 0; pass < MAX_CHAINED_BACKGROUND_PASSES; pass++) {
+                backgroundTaggingRerunRequested = false;
+                const summary = await tagUntaggedParisExhibitions(options);
+                lastSummary = summary;
+
+                if (summary.totalFound > 0) {
+                    const suffix = summary.abortedForQuota
+                        ? ' (stopped early: daily quota reached)'
+                        : summary.failed > 0
+                            ? ` (${summary.failed} left NULL for retry)`
+                            : '';
+                    logger.log(`Auto-tagged ${summary.succeeded}/${summary.totalFound} Paris exhibition(s)${suffix}.`);
+                }
+
+                if (!backgroundTaggingRerunRequested || summary.abortedForQuota) {
+                    break;
+                }
+            }
+            return lastSummary;
+        } catch (err) {
+            logger.error('Background tagging failed:', err instanceof Error ? err.message : err);
+            return null;
+        } finally {
+            backgroundTaggingPromise = null;
+            backgroundTaggingRerunRequested = false;
+        }
+    })();
+
+    return backgroundTaggingPromise;
+}
+
+async function runCli(): Promise<void> {
+    const options = parseArgs(process.argv.slice(2));
+    if (options.help) {
+        printHelp();
+        return;
+    }
+
+    if (options.hydrateCache) {
+        const count = hydrateParisCatalogFromCache();
+        console.log(`Hydrated ${count} Paris records from local exhibitions_cache.json.`);
+    }
+
+    const summary = await tagUntaggedParisExhibitions({
+        limit: options.limit,
+        dryRun: options.dryRun,
+        concurrency: options.concurrency,
+        batchSize: options.batchSize,
+        delayMs: options.delayMs,
+        includeInactive: options.includeInactive,
+    });
+
+    if (summary.skippedReason === 'missing_api_key') {
+        console.error('Missing GEMINI_API_KEY in environment (.env). Set GEMINI_API_KEY and re-run.');
+        process.exitCode = 1;
+        return;
+    }
+
+    if (summary.skippedReason === 'no_untagged') {
+        console.log('No untagged Paris exhibitions found (WHERE tags IS NULL).');
+        return;
+    }
+
+    printDistribution(summary.succeeded, summary.failed, summary.emptyCount, summary.frequency);
+    if (summary.failed > 0 || summary.abortedForQuota) {
         process.exitCode = 1;
     }
 }
