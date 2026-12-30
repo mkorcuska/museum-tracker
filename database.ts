@@ -101,20 +101,4 @@ db.exec(`
 db.exec("UPDATE venues SET city = 'Paris' WHERE city IS NULL;");
 db.exec("UPDATE exhibitions SET city = 'Paris' WHERE city IS NULL;");
 
-// --- 2. THE GETTER ---
-export async function getAllEventsFromDB() {
-    // We are commenting out the sync for 5 minutes just to get you running
-    // await syncExhibitionsIfNeeded(); 
-
-    return db.prepare(`
-        SELECT e.*, v.name as venueName 
-        FROM exhibitions e
-        JOIN venues v ON e.venue_id = v.id
-        ORDER BY 
-            CASE WHEN e.priority = 'Must See' THEN 1 ELSE 2 END,
-  e.start_date ASC
-    `).all();
-}
-
-// --- 3. EXPORT DB ---
 export default db;
