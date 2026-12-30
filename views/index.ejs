@@ -1,116 +1,88 @@
 <!DOCTYPE html>
 <html lang="<%= lang %>">
-
 <%- include('partials/head') %>
+<body class="app-body">
+    <div class="app-shell">
+        <%- include('partials/app-header') %>
 
+        <% if (!userId) { %>
+            <div class="logged-out-banner">
+                <span><%= t('logged_out_cta') %></span>
+                <a href="/login" class="logged-out-banner-btn"><%= t('sign_in') %></a>
+            </div>
+        <% } %>
 
+        <main class="discover-main">
+            <div class="discover-intro">
+                <h1><%= t('nav_discover') %></h1>
+                <p><%= t('discover_tagline') %></p>
+            </div>
 
-    <body>
-        <%- include('partials/nav') %>
+            <% const rowMeta = {
+                closing_soon: { title: t('row_closing_soon'), emptyText: t('empty_row_default'), eor: { type: 'link', href: '/search?filter=closing', prompt: t('eor_closing_soon'), cta: '→' } },
+                under_the_radar: { title: t('row_under_the_radar'), emptyText: t('empty_under_the_radar'), eor: null },
+                major_shows: { title: t('row_major_shows'), emptyText: t('empty_row_default'), eor: { type: 'pref', prefTab: 'venues', href: userId ? '/profile#venues' : '/login', prompt: t('eor_major_prompt'), cta: t('eor_major_cta') } },
+                new_and_opening: { title: t('row_new_and_opening'), emptyText: t('empty_row_default'), eor: { type: 'pref', prefTab: 'genres', href: userId ? '/profile#genres' : '/login', prompt: t('eor_new_prompt'), cta: t('eor_new_cta') } },
+                at_the_galleries: { title: t('row_at_the_galleries'), emptyText: t('empty_galleries'), eor: { type: 'link', href: '/search?filter=galleries', prompt: t('eor_galleries'), cta: '→' } }
+            }; %>
 
-
-            <h1 style="display: flex; justify-content: center; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
-                <span><%= t('title_in_city') %></span>
-                <div class="city-switcher-h1" style="display: inline-block; border-bottom: 2px dotted currentColor;">
-                    <select onchange="window.location.href=this.value" style="
-                        -webkit-appearance: none; 
-                        -moz-appearance: none;
-                        appearance: none;
-                        background-color: transparent;
-                        border: none;
-                        padding: 0 5px;
-                        margin: 0;
-                        font-family: inherit;
-                        font-size: inherit;
-                        font-weight: inherit;
-                        letter-spacing: inherit;
-                        text-transform: inherit;
-                        color: inherit;
-                        cursor: pointer;
-                    ">
-                        <% activeCities.forEach(c => { %>
-                            <option value="/set-city/<%= c %>" <%= locals.city === c ? 'selected' : '' %>><%= t('city_' + c) %></option>
-                        <% }) %>
-                    </select>
-                </div>
-            </h1>
-
-            <%- include('partials/filters') %>
-
-                <p
-                    style="text-align: center; color: #6a737d; font-family: 'Playfair Display', serif; font-size: 1.1rem; margin-top: -10px; letter-spacing: 0.1rem; margin-bottom: 30px;">
-                    <%= t('found') %> <span id="exhibition-count">
-                            <%= exhibitions.length %>
-                        </span>
-                        <%= t('exhibitions') %>
-                </p>
-
-                <div id="exhibition-grid" class="grid">
-                    <div id="empty-state"
-                        style="display: none; grid-column: 1 / -1; text-align: center; padding: 50px 20px; background-color: #fff; border: 1px dashed #d1d5da; border-radius: 8px;">
-                        <div id="empty-state-login" style="display: none;">
-                            <h3 style="margin-top: 0; color: #24292e;">
-                                <%= t('empty_login_title') %>
-                            </h3>
-                            <p style="color: #586069; margin-bottom: 20px;">
-                                <%= t('empty_login_desc') %>
-                            </p>
-                            <a href="/login"
-                                style="display: inline-block; padding: 8px 16px; background-color: #0366d6; color: #fff; text-decoration: none; border-radius: 6px; font-weight: 500; font-size: 14px;">
-                                <%= t('empty_login_btn') %>
-                            </a>
-                        </div>
-                        <div id="empty-state-generic" style="display: none;">
-                            <h3 style="margin-top: 0; color: #24292e;">
-                                <%= t('empty_generic_title') %>
-                            </h3>
-                            <p style="color: #586069;">
-                                <%= t('empty_generic_desc') %>
-                            </p>
-                        </div>
+            <% rows.forEach(row => { const meta = rowMeta[row.id]; %>
+                <section class="carousel-section" data-row-id="<%= row.id %>">
+                    <div class="section-head">
+                        <h2 class="section-title"><%= meta.title %></h2>
                     </div>
 
-                    <!-- Loop through exhibitions using the partial -->
-                    <% exhibitions.forEach(exhibition=> { %>
-                        <%- include('partials/exhibition-card', { exhibition: exhibition }) %>
+                    <% if (row.cards.length > 0) { %>
+                        <div class="carousel-track">
+                            <% row.cards.forEach(card => { %>
+                                <%- include('partials/discover-card', { card: card, rowId: row.id }) %>
                             <% }); %>
-                </div>
 
-                <script>
-                    window.appConfig = {
-                        isLoggedIn: <%= userId ? 'true' : 'false' %>,
-                        priorities: <%- JSON.stringify(priorities) %>,
-                        translations: {
-                            'Must See': '<%= t("priority_Must See") %>',
-                            'Recommended': '<%= t("priority_Recommended") %>',
-                            'Nice to See': '<%= t("priority_Nice to See") %>',
-                            'Attended': '<%= t("priority_Attended") %>',
-                            'Ignore': '<%= t("priority_Ignore") %>',
-                            'Unprioritized': '<%= t("priority_Unprioritized") %>'
-                        },
-                        sectionHeaders: {
-                            'Must See': '<%= t("priority_Must See") %>',
-                            'Recommended': '<%= t("header_Recommended") %>',
-                            'Nice to See': '<%= t("priority_Nice to See") %>',
-                            'Attended': '<%= t("priority_Attended") %>',
-                            'Ignore': '<%= t("priority_Ignore") %>',
-                            'Unprioritized': '<%= t("header_Unprioritized") %>'
-                        }
-                    };
-                </script>
-                <script src="/main.js"></script>
+                            <% if (meta.eor) { %>
+                                <% if (meta.eor.type === 'pref' && userId) { %>
+                                    <button type="button" class="d-eor-card d-eor-btn" onclick="openPreferencesModal('<%= meta.eor.prefTab %>')">
+                                        <span class="d-eor-prompt"><%= meta.eor.prompt %></span>
+                                        <span class="d-eor-cta"><%= meta.eor.cta %></span>
+                                    </button>
+                                <% } else { %>
+                                    <a href="<%= meta.eor.href %>" class="d-eor-card">
+                                        <span class="d-eor-prompt"><%= meta.eor.prompt %></span>
+                                        <span class="d-eor-cta"><%= meta.eor.cta %></span>
+                                    </a>
+                                <% } %>
+                            <% } %>
+                        </div>
+                    <% } else { %>
+                        <div class="carousel-empty"><%= meta.emptyText %></div>
+                    <% } %>
+                </section>
+            <% }); %>
+        </main>
 
+        <div id="discover-toast" class="discover-toast" role="status" aria-live="polite" hidden>
+            <span id="discover-toast-text"></span>
+            <button type="button" id="discover-toast-action" class="discover-toast-action" hidden></button>
+            <a id="discover-toast-link" class="discover-toast-action" href="/login" hidden><%= t('sign_in') %></a>
+        </div>
 
-                <footer
-                    style="text-align: center; margin-top: 50px; padding: 20px; color: #6a737d; font-size: 12px; border-top: 1px solid #e1e4e8;">
-                    <%= t('footer_generated') %>
-                        <%= new Date().toLocaleString(lang==='fr' ? 'fr-FR' : 'en-US' ) %> | 
-                        <% if (locals.city === 'berlin') { %>
-                            <%= t('footer_source_berlin') %>
-                        <% } else { %>
-                            <%= t('footer_source_paris') %>
-                        <% } %>
-                </footer>
-    </body>
+        <%- include('partials/detail-drawer') %>
+        <%- include('partials/preferences-modal') %>
+        <%- include('partials/bottom-nav', { activeTab: 'discover', mustSeeCount: mustSeeCount }) %>
+    </div>
 
+    <script>
+        window.discoverConfig = {
+            isLoggedIn: <%= userId ? 'true' : 'false' %>,
+            labels: {
+                mustSee: <%- JSON.stringify(t('action_must_see')) %>,
+                onList: <%- JSON.stringify(t('action_on_list')) %>,
+                hidden: <%- JSON.stringify(t('toast_hidden')) %>,
+                undo: <%- JSON.stringify(t('toast_undo')) %>,
+                loginRequired: <%- JSON.stringify(t('toast_login_required')) %>,
+                error: <%- JSON.stringify(t('toast_error')) %>
+            }
+        };
+    </script>
+    <script src="/discover.js"></script>
+</body>
 </html>

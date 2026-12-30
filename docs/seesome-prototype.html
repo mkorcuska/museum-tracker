@@ -1,0 +1,1735 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>SeeSome.art — Mobile Redesign Prototype</title>
+  <style>
+    :root {
+      --bg: #FAF8F5;
+      --surface: #FFFFFF;
+      --surface-muted: #F2EDE6;
+      --ink: #1A1816;
+      --ink-secondary: #68625A;
+      --ink-muted: #938C83;
+      --border: #E7E1D8;
+      --accent: #C2593F;
+      --accent-soft: #F9EAE5;
+      --accent-dark: #9E432C;
+      --sage: #486B57;
+      --sage-soft: #E9F1EC;
+      --amber: #A66014;
+      --amber-soft: #FBF1E3;
+      --slate: #3E5468;
+      --slate-soft: #EAF0F5;
+      --radius-lg: 18px;
+      --radius-md: 12px;
+      --radius-sm: 8px;
+      --shadow-card: 0 2px 12px rgba(26, 24, 22, 0.06);
+      --shadow-sheet: 0 -10px 36px rgba(26, 24, 22, 0.16);
+      --font-serif: Georgia, "Iowan Old Style", "Times New Roman", serif;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    body {
+      margin: 0;
+      font-family: var(--font-sans);
+      background: #E9E4DC;
+      color: var(--ink);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-height: 100vh;
+    }
+
+    /* Desktop framing toolbar (hidden on narrow mobile) */
+    .proto-toolbar {
+      width: 100%;
+      max-width: 440px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 14px;
+      font-size: 11px;
+      color: var(--ink-secondary);
+    }
+
+    .proto-toolbar button {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--ink);
+      cursor: pointer;
+    }
+
+    .proto-toolbar button.active {
+      background: var(--ink);
+      color: #fff;
+      border-color: var(--ink);
+    }
+
+    /* App Shell */
+    .app-shell {
+      width: 100%;
+      max-width: 430px;
+      min-height: calc(100vh - 44px);
+      background: var(--bg);
+      position: relative;
+      overflow-x: hidden;
+      box-shadow: 0 12px 48px rgba(26, 24, 22, 0.14);
+      display: flex;
+      flex-direction: column;
+    }
+
+    body.full-width .proto-toolbar { max-width: 960px; }
+    body.full-width .app-shell { max-width: 960px; }
+    body.full-width .card { flex: 0 0 38%; }
+
+    @media (max-width: 460px) {
+      body { background: var(--bg); }
+      .proto-toolbar { display: none; }
+      .app-shell { max-width: 100%; min-height: 100vh; box-shadow: none; }
+    }
+
+    /* Top Header */
+    .app-header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(250, 248, 245, 0.92);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 16px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .brand {
+      display: flex;
+      align-items: baseline;
+      gap: 2px;
+      font-family: var(--font-serif);
+      font-size: 21px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--ink);
+    }
+
+    .brand span { color: var(--accent); font-weight: 400; font-size: 15px; }
+
+    .header-meta {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .city-pill {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--ink-secondary);
+      background: var(--surface-muted);
+      padding: 5px 10px;
+      border-radius: 999px;
+    }
+
+    /* Logged-out banner */
+    .logged-out-banner {
+      display: none;
+      margin: 12px 16px 0;
+      padding: 10px 12px;
+      border-radius: var(--radius-md);
+      background: var(--slate-soft);
+      border: 1px solid #C9D8E4;
+      font-size: 12px;
+      color: #24384A;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .logged-out-banner.show { display: flex; }
+    .logged-out-banner button {
+      background: var(--ink);
+      color: #fff;
+      border: none;
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 11px;
+      font-weight: 600;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+
+    /* Main Content */
+    .main-view {
+      flex: 1;
+      padding: 16px 0 92px;
+      display: none;
+    }
+    .main-view.active { display: block; }
+
+    /* Intro strip */
+    .discover-intro {
+      padding: 2px 16px 14px;
+    }
+    .discover-intro h1 {
+      font-family: var(--font-serif);
+      font-size: 24px;
+      margin: 0 0 4px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+    .discover-intro p {
+      margin: 0;
+      font-size: 13px;
+      color: var(--ink-secondary);
+    }
+
+    /* Carousel Rows */
+    .carousel-section {
+      margin-bottom: 24px;
+    }
+
+    .section-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      padding: 0 16px 10px;
+    }
+
+    .section-title-group { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+    .section-title {
+      font-family: var(--font-serif);
+      font-size: 19px;
+      font-weight: 700;
+      margin: 0;
+      letter-spacing: -0.015em;
+    }
+    .section-sub {
+      font-size: 12px;
+      color: var(--ink-muted);
+    }
+    .section-count {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--ink-secondary);
+      white-space: nowrap;
+    }
+
+    .carousel-track {
+      display: flex;
+      gap: 12px;
+      overflow-x: auto;
+      scroll-snap-type: x mandatory;
+      scroll-padding-left: 16px;
+      padding: 2px 16px 10px;
+      scrollbar-width: none;
+    }
+    .carousel-track::-webkit-scrollbar { display: none; }
+
+    /* Exhibition Card (82% viewport width for peek) */
+    .card {
+      flex: 0 0 82%;
+      max-width: 340px;
+      scroll-snap-align: start;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-card);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+    .card.is-seen { opacity: 0.7; }
+    .card.is-ignored { display: none; }
+
+    .card-media {
+      height: 148px;
+      position: relative;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 12px;
+      overflow: hidden;
+    }
+
+    /* Subtle geometric art motif in placeholder media */
+    .card-media::after {
+      content: "";
+      position: absolute;
+      right: -28px;
+      bottom: -36px;
+      width: 140px;
+      height: 140px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.14);
+      pointer-events: none;
+    }
+    .card-media::before {
+      content: "";
+      position: absolute;
+      left: 24px;
+      top: 46px;
+      width: 68px;
+      height: 68px;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      transform: rotate(18deg);
+      pointer-events: none;
+    }
+
+    .media-badges {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 6px;
+      z-index: 2;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 8px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+    }
+    .pill-urgent { background: #FFF4E5; color: #9A5208; }
+    .pill-new { background: rgba(255,255,255,0.92); color: #1A1816; }
+    .pill-tier1 { background: rgba(194,89,63,0.92); color: #FFFFFF; }
+    .pill-tier2 { background: rgba(26,24,22,0.72); color: #FFFFFF; }
+    .pill-free { background: rgba(233,241,236,0.94); color: #2D523D; }
+
+    .media-caption {
+      z-index: 2;
+      color: rgba(255, 255, 255, 0.92);
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.28);
+    }
+
+    .card-body {
+      padding: 12px 14px 10px;
+      cursor: pointer;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .card-venue {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--accent);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .card-arr {
+      font-weight: 600;
+      color: var(--ink-muted);
+      letter-spacing: 0.03em;
+    }
+
+    .card-title {
+      font-family: var(--font-serif);
+      font-size: 17px;
+      line-height: 1.24;
+      font-weight: 700;
+      margin: 0;
+      color: var(--ink);
+    }
+
+    .card-dates {
+      font-size: 12px;
+      color: var(--ink-secondary);
+      margin-top: 2px;
+    }
+
+    .card-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      margin-top: 6px;
+    }
+    .tag {
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--ink-secondary);
+      background: var(--surface-muted);
+      padding: 3px 7px;
+      border-radius: 6px;
+    }
+
+    /* Action Footer */
+    .card-actions {
+      display: grid;
+      grid-template-columns: 1.35fr 1fr 1fr;
+      border-top: 1px solid var(--border);
+    }
+    .card-btn {
+      background: transparent;
+      border: none;
+      border-right: 1px solid var(--border);
+      padding: 10px 6px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink-secondary);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+    .card-btn:last-child { border-right: none; }
+    .card-btn:active { background: var(--surface-muted); }
+
+    .card-btn.btn-save.active {
+      background: var(--accent-soft);
+      color: var(--accent-dark);
+    }
+    .card-btn.btn-seen.active {
+      background: var(--sage-soft);
+      color: var(--sage);
+    }
+    .card-btn.btn-ignore:hover { color: var(--ink); }
+
+    /* Empty Carousel state */
+    .empty-row {
+      padding: 18px 16px;
+      margin: 0 16px;
+      border: 1px dashed var(--border);
+      border-radius: var(--radius-md);
+      font-size: 13px;
+      color: var(--ink-secondary);
+      text-align: center;
+      width: 100%;
+    }
+
+    /* My List View */
+    .padded-view { padding: 12px 16px 0; }
+    .view-title {
+      font-family: var(--font-serif);
+      font-size: 24px;
+      margin: 0 0 6px;
+    }
+    .view-sub {
+      margin: 0 0 16px;
+      font-size: 13px;
+      color: var(--ink-secondary);
+    }
+
+    .segment-tabs {
+      display: inline-flex;
+      background: var(--surface-muted);
+      padding: 3px;
+      border-radius: 999px;
+      margin-bottom: 16px;
+    }
+    .segment-tabs button {
+      border: none;
+      background: transparent;
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink-secondary);
+      cursor: pointer;
+    }
+    .segment-tabs button.active {
+      background: var(--surface);
+      color: var(--ink);
+      box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+    }
+
+    .list-item {
+      display: flex;
+      gap: 12px;
+      padding: 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      margin-bottom: 10px;
+      align-items: center;
+      cursor: pointer;
+    }
+    .list-swatch {
+      width: 58px;
+      height: 58px;
+      border-radius: 10px;
+      flex-shrink: 0;
+    }
+    .list-info { flex: 1; min-width: 0; }
+    .list-venue { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--accent); }
+    .list-title { font-family: var(--font-serif); font-size: 15px; font-weight: 700; margin: 2px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .list-dates { font-size: 12px; color: var(--ink-secondary); }
+    .list-remove {
+      background: var(--accent-soft);
+      color: var(--accent-dark);
+      border: none;
+      border-radius: 999px;
+      padding: 5px 10px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    /* Search View */
+    .search-input-wrap {
+      position: relative;
+      margin-bottom: 14px;
+    }
+    .search-input {
+      width: 100%;
+      padding: 11px 14px 11px 38px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--surface);
+      font-size: 14px;
+      color: var(--ink);
+      outline: none;
+    }
+    .search-input:focus { border-color: var(--accent); }
+    .search-icon {
+      position: absolute;
+      left: 12px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--ink-muted);
+      font-size: 14px;
+      pointer-events: none;
+    }
+    .chip-wrap {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 16px;
+    }
+    .chip {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--ink-secondary);
+      border-radius: 999px;
+      padding: 5px 11px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .chip.active {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+    }
+
+    /* Profile & Admin Curation View */
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 14px;
+      margin-bottom: 12px;
+    }
+    .panel h3 {
+      margin: 0 0 8px;
+      font-size: 13px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--ink-secondary);
+    }
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 13px;
+      padding: 6px 0;
+    }
+    .switch {
+      appearance: none;
+      width: 38px;
+      height: 22px;
+      background: #D5CEC4;
+      border-radius: 999px;
+      position: relative;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+    .switch::before {
+      content: "";
+      position: absolute;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #fff;
+      top: 3px;
+      left: 3px;
+      transition: transform 0.15s ease;
+    }
+    .switch:checked { background: var(--accent); }
+    .switch:checked::before { transform: translateX(16px); }
+
+    .admin-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 0;
+      border-top: 1px solid var(--border);
+      font-size: 12px;
+    }
+    .admin-row:first-of-type { border-top: none; }
+    .admin-tier-badge {
+      padding: 3px 7px;
+      border-radius: 6px;
+      font-size: 10px;
+      font-weight: 700;
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: var(--surface-muted);
+    }
+    .admin-tier-badge.t1 { background: var(--accent-soft); color: var(--accent-dark); border-color: #EBC4B9; }
+
+    /* Bottom Navigation */
+    .bottom-nav {
+      position: fixed;
+      bottom: 0;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 100%;
+      max-width: 430px;
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-top: 1px solid var(--border);
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      padding: 8px 6px calc(8px + env(safe-area-inset-bottom));
+      z-index: 30;
+    }
+    body.full-width .bottom-nav { max-width: 960px; }
+
+    .nav-btn {
+      background: transparent;
+      border: none;
+      padding: 4px 2px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      color: var(--ink-muted);
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      position: relative;
+    }
+    .nav-btn.active { color: var(--accent); }
+    .nav-icon { font-size: 18px; line-height: 1; }
+    .nav-badge {
+      position: absolute;
+      top: 0;
+      right: calc(50% - 22px);
+      min-width: 16px;
+      height: 16px;
+      padding: 0 4px;
+      border-radius: 999px;
+      background: var(--accent);
+      color: #fff;
+      font-size: 10px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .nav-badge.hidden { display: none; }
+
+    /* Drawer Overlay + Sheet */
+    .drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(26, 24, 22, 0.45);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease;
+      z-index: 50;
+    }
+    .drawer-backdrop.open { opacity: 1; pointer-events: auto; }
+
+    .drawer {
+      position: fixed;
+      bottom: 0;
+      left: 50%;
+      transform: translate(-50%, 105%);
+      width: 100%;
+      max-width: 430px;
+      max-height: 88vh;
+      overflow-y: auto;
+      background: var(--surface);
+      border-radius: 22px 22px 0 0;
+      box-shadow: var(--shadow-sheet);
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+      z-index: 60;
+      padding-bottom: calc(20px + env(safe-area-inset-bottom));
+    }
+    body.full-width .drawer { max-width: 640px; }
+    .drawer.open { transform: translate(-50%, 0); }
+
+    .drawer-handle {
+      width: 38px;
+      height: 4px;
+      border-radius: 999px;
+      background: #D8D1C7;
+      margin: 10px auto 6px;
+    }
+    .drawer-hero {
+      height: 170px;
+      margin: 4px 16px 14px;
+      border-radius: var(--radius-md);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      position: relative;
+      overflow: hidden;
+    }
+    .drawer-close {
+      align-self: flex-end;
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      border: none;
+      background: rgba(255,255,255,0.92);
+      color: var(--ink);
+      font-size: 16px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .drawer-content { padding: 0 18px; }
+    .drawer-title {
+      font-family: var(--font-serif);
+      font-size: 24px;
+      line-height: 1.2;
+      margin: 4px 0 6px;
+    }
+    .drawer-meta {
+      font-size: 13px;
+      color: var(--ink-secondary);
+      margin-bottom: 12px;
+      line-height: 1.5;
+    }
+    .drawer-why {
+      background: var(--bg);
+      border-left: 3px solid var(--accent);
+      padding: 10px 12px;
+      border-radius: 0 8px 8px 0;
+      font-size: 12px;
+      color: var(--ink-secondary);
+      margin: 12px 0;
+    }
+    .drawer-desc {
+      font-size: 14px;
+      line-height: 1.55;
+      color: var(--ink);
+      margin: 12px 0 16px;
+    }
+    .drawer-actions {
+      display: grid;
+      grid-template-columns: 1.4fr 1fr 1fr;
+      gap: 8px;
+      margin-top: 14px;
+    }
+    .drawer-action-btn {
+      padding: 11px 10px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--ink);
+      cursor: pointer;
+    }
+    .drawer-action-btn.primary {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+    }
+    .drawer-action-btn.primary.active {
+      background: var(--ink);
+      border-color: var(--ink);
+    }
+    .drawer-action-btn.seen.active {
+      background: var(--sage-soft);
+      color: var(--sage);
+      border-color: #B7D0C1;
+    }
+
+    /* Undo Toast */
+    .toast {
+      position: fixed;
+      bottom: 76px;
+      left: 50%;
+      transform: translate(-50%, 16px);
+      background: var(--ink);
+      color: #fff;
+      padding: 10px 16px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      z-index: 80;
+    }
+    .toast.show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+    .toast button {
+      background: transparent;
+      border: none;
+      color: #F4A994;
+      font-weight: 700;
+      cursor: pointer;
+      padding: 0;
+      font-size: 12px;
+    }
+
+    .spec-note {
+      margin: 8px 16px 0;
+      padding: 9px 12px;
+      border-radius: 10px;
+      background: var(--surface-muted);
+      font-size: 11px;
+      color: var(--ink-secondary);
+      line-height: 1.4;
+    }
+  </style>
+</head>
+<body>
+  <div class="proto-toolbar">
+    <span><strong>seesome-prototype.html</strong> · Layout reference (docs/DESIGN.md is authoritative)</span>
+    <div style="display:flex; gap:6px;">
+      <button id="btnMobile" class="active">Mobile</button>
+      <button id="btnWide">Wide</button>
+    </div>
+  </div>
+
+  <div class="app-shell">
+    <header class="app-header">
+      <div class="brand">SeeSome<span>.art</span></div>
+      <div class="header-meta">
+        <span class="city-pill">Paris</span>
+      </div>
+    </header>
+
+    <div class="logged-out-banner" id="loggedOutBanner">
+      <span>Browsing as guest — sign in to sync <strong>My List</strong> across devices.</span>
+      <button id="btnSignIn">Sign in</button>
+    </div>
+
+    <!-- DISCOVER VIEW (5 Carousels) -->
+    <main id="view-discover" class="main-view active">
+      <div class="discover-intro">
+        <h1>What to see now</h1>
+        <p>Late Dec 2026 · Museums, foundations &amp; Paris galleries</p>
+      </div>
+      <div id="carousels-root"></div>
+      <div class="spec-note">
+        Prototype preview uses real Paris shows from late Dec 2026 / Jan 2027. Final ranking, tag enums, and data contracts live in <strong>docs/DESIGN.md</strong>.
+      </div>
+    </main>
+
+    <!-- MY LIST VIEW -->
+    <main id="view-mylist" class="main-view padded-view">
+      <h1 class="view-title">My List</h1>
+      <p class="view-sub">Shows you've marked On List or already visited.</p>
+      <div class="segment-tabs">
+        <button id="segSaved" class="active">On List (<span id="segSavedCount">0</span>)</button>
+        <button id="segSeen">Seen (<span id="segSeenCount">0</span>)</button>
+      </div>
+      <div id="mylist-root"></div>
+    </main>
+
+    <!-- SEARCH VIEW -->
+    <main id="view-search" class="main-view padded-view">
+      <h1 class="view-title">Search</h1>
+      <p class="view-sub">Filter by exhibition, venue, arrondissement, or 17 sample tags.</p>
+      <div class="search-input-wrap">
+        <span class="search-icon">&#128269;</span>
+        <input id="searchInput" class="search-input" type="search" placeholder="Search Monet, Marais, 3e, White Cube..." />
+      </div>
+      <div class="chip-wrap" id="tagChips"></div>
+      <div id="search-results"></div>
+    </main>
+
+    <!-- PROFILE VIEW -->
+    <main id="view-profile" class="main-view padded-view">
+      <h1 class="view-title">Profile</h1>
+      <p class="view-sub">Prototype controls for taste, auth state, and curation.</p>
+
+      <div class="panel">
+        <h3>Preview State</h3>
+        <div class="toggle-row">
+          <span>Simulate logged-out banner</span>
+          <input type="checkbox" class="switch" id="toggleLoggedOut" />
+        </div>
+        <div class="toggle-row">
+          <span>Reset dismissed (Ignored) cards</span>
+          <button id="btnResetIgnored" style="border:1px solid var(--border); background:#fff; border-radius:8px; padding:5px 10px; font-size:12px; font-weight:600; cursor:pointer;">Restore all</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h3>Sample Taste Boosts</h3>
+        <p style="font-size:12px; color:var(--ink-secondary); margin:0 0 8px;">Toggle tags to preview affinity styling in Search &amp; Discover:</p>
+        <div class="chip-wrap" id="profileTags" style="margin-bottom:0;"></div>
+      </div>
+
+      <div class="panel">
+        <h3>Admin Curation Preview</h3>
+        <p style="font-size:12px; color:var(--ink-secondary); margin:0 0 8px;">Flip gallery venues between Tier 1 (<em>New &amp; Opening</em>) and Tier 2 (<em>At the Galleries</em>):</p>
+        <div id="adminVenues"></div>
+      </div>
+    </main>
+
+    <!-- Bottom Nav -->
+    <nav class="bottom-nav" aria-label="Primary navigation">
+      <button class="nav-btn active" data-tab="discover">
+        <span class="nav-icon">&#10023;</span>
+        <span>Discover</span>
+      </button>
+      <button class="nav-btn" data-tab="mylist">
+        <span class="nav-icon">&#9733;</span>
+        <span>My List</span>
+        <span class="nav-badge hidden" id="navListBadge">0</span>
+      </button>
+      <button class="nav-btn" data-tab="search">
+        <span class="nav-icon">&#8981;</span>
+        <span>Search</span>
+      </button>
+      <button class="nav-btn" data-tab="profile">
+        <span class="nav-icon">&#9786;</span>
+        <span>Profile</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Slide-up Detail Drawer -->
+  <div class="drawer-backdrop" id="drawerBackdrop"></div>
+  <aside class="drawer" id="drawer" aria-hidden="true">
+    <div class="drawer-handle"></div>
+    <div class="drawer-hero" id="drawerHero">
+      <div style="display:flex; justify-content:space-between; align-items:flex-start; width:100%;">
+        <div id="drawerBadges"></div>
+        <button class="drawer-close" id="drawerClose" aria-label="Close">&times;</button>
+      </div>
+      <div class="media-caption" id="drawerHeroCaption"></div>
+    </div>
+    <div class="drawer-content">
+      <div class="card-venue" id="drawerVenue"></div>
+      <h2 class="drawer-title" id="drawerTitle"></h2>
+      <div class="drawer-meta" id="drawerMeta"></div>
+      <div class="card-tags" id="drawerTags"></div>
+      <div class="drawer-why" id="drawerWhy"></div>
+      <p class="drawer-desc" id="drawerDesc"></p>
+      <div class="drawer-actions">
+        <button class="drawer-action-btn primary" id="drawerSaveBtn">Add to List</button>
+        <button class="drawer-action-btn seen" id="drawerSeenBtn">Seen</button>
+        <button class="drawer-action-btn" id="drawerIgnoreBtn">Ignore</button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Toast -->
+  <div class="toast" id="toast">
+    <span id="toastMsg">Hidden from Discover</span>
+    <button id="toastUndo">Undo</button>
+  </div>
+
+  <script>
+    // Prototype 17-tag sample vocabulary (sync canonical names with docs/DESIGN.md)
+    const TAGS = [
+      "Contemporary", "Modern", "Old Masters", "Impressionism",
+      "Painting", "Photography", "Sculpture", "Installation",
+      "Video & Film", "Drawing & Prints", "Architecture & Design", "Fashion",
+      "Digital & AI", "History", "Solo Show", "Free", "Street Culture"
+    ];
+
+    const SHOWS = [
+      // CLOSING SOON
+      {
+        id: "stan-douglas",
+        title: "Stan Douglas: Parallax",
+        venue: "Jeu de Paume",
+        arr: "1er",
+        dates: "20 Oct 2026 – 10 Jan 2027",
+        row: "closing",
+        badge: "Closes Jan 10",
+        badgeType: "urgent",
+        venueType: "Museum",
+        tier: 1,
+        tags: ["Photography", "Video & Film", "Contemporary", "Solo Show"],
+        gradient: "linear-gradient(135deg, #273746 0%, #4A6572 55%, #8BA4B0 100%)",
+        mediumLabel: "Photo · Film Installation",
+        reason: "Closing in 11 days at the Tuileries Gardens; high priority for photography & moving-image lovers.",
+        desc: "Survey of Stan Douglas's staged photographs and cinematic video works exploring memory, urban history, and narrative branching."
+      },
+      {
+        id: "cezanne-grand-palais",
+        title: "Cezanne and Us",
+        venue: "Grand Palais",
+        arr: "8e",
+        dates: "23 Sep 2026 – 17 Jan 2027",
+        row: "closing",
+        badge: "Last weeks",
+        badgeType: "urgent",
+        venueType: "Museum",
+        tier: 1,
+        tags: ["Painting", "Modern", "Impressionism", "History"],
+        gradient: "linear-gradient(135deg, #3D5239 0%, #6B8258 55%, #C99A58 100%)",
+        mediumLabel: "Major Painting Survey",
+        reason: "Final stretch before closing Jan 17 — pairs Cézanne masterpieces with modern and contemporary echoes.",
+        desc: "Traces how Cézanne's still lifes and Provençal landscapes reshaped Pop Art, abstraction, and contemporary painting."
+      },
+      {
+        id: "nan-goldin",
+        title: "Nan Goldin: Stendhal Syndrome",
+        venue: "Bourse de Commerce",
+        arr: "1er",
+        dates: "7 Oct 2026 – 25 Jan 2027",
+        row: "closing",
+        badge: "Closes Jan 25",
+        badgeType: "urgent",
+        venueType: "Foundation",
+        tier: 1,
+        tags: ["Photography", "Contemporary", "Solo Show", "Installation"],
+        gradient: "linear-gradient(135deg, #5B2333 0%, #8E3B46 60%, #C96F53 100%)",
+        mediumLabel: "Photography · Slideshows",
+        reason: "High-value Pinault Collection anchor closing late January.",
+        desc: "Intimate dialogue between Goldin's landmark photography and the Pinault Collection inside Tadao Ando's rotunda."
+      },
+      {
+        id: "robert-indiana",
+        title: "Robert Indiana: Alchemy",
+        venue: "Almine Rech",
+        arr: "3e",
+        dates: "17 Oct 2026 – 23 Jan 2027",
+        row: "closing",
+        badge: "Tier 1 · Free",
+        badgeType: "free",
+        venueType: "Gallery",
+        tier: 1,
+        tags: ["Painting", "Sculpture", "Modern", "Free", "Solo Show"],
+        gradient: "linear-gradient(135deg, #1E3D59 0%, #B33939 65%, #E0A458 100%)",
+        mediumLabel: "Free Gallery Show",
+        reason: "Museum-grade Pop Art show in the Marais right across from Perrotin, free admission.",
+        desc: "Focused presentation of Indiana's typographic canvases and sculptural forms spanning color theory and American symbolism."
+      },
+
+      // UNDER THE RADAR
+      {
+        id: "sheroanawe",
+        title: "Sheroanawe Hakihiiwe",
+        venue: "Fondation Cartier",
+        arr: "1er",
+        dates: "19 Nov 2026 – 28 Mar 2027",
+        row: "radar",
+        badge: "New Palais-Royal",
+        badgeType: "new",
+        venueType: "Foundation",
+        tier: 1,
+        tags: ["Drawing & Prints", "Contemporary", "Solo Show"],
+        gradient: "linear-gradient(135deg, #1F4E46 0%, #3E7B68 60%, #A98E5C 100%)",
+        mediumLabel: "Works on Paper · Prints",
+        reason: "Quietly strong solo show inside Jean Nouvel's new Place du Palais-Royal space.",
+        desc: "Monotypes and botanical drawings rooted in the visual language of the Yanomami forest, reimagined in the new Palais-Royal galleries."
+      },
+      {
+        id: "simone-fattal",
+        title: "Des villes au fond d'un lac",
+        venue: "Musée d'Art Moderne de Paris",
+        arr: "16e",
+        dates: "18 Sep 2026 – 24 Jan 2027",
+        row: "radar",
+        badge: "Under the Radar",
+        badgeType: "new",
+        venueType: "Museum",
+        tier: 1,
+        tags: ["Sculpture", "Contemporary", "Solo Show", "History"],
+        gradient: "linear-gradient(135deg, #4E433B 0%, #8A7662 60%, #C5AE96 100%)",
+        mediumLabel: "Ceramics · Sculpture",
+        reason: "Lower-crowd pairing next to Kerry James Marshall; ideal for a quieter 45-minute visit.",
+        desc: "Poetic ceramic vessels, bronzes, and historical meditations tracing Mediterranean memory and myth."
+      },
+      {
+        id: "dan-flavin",
+        title: "Dan Flavin: European Couples",
+        venue: "Gagosian Le Bourget",
+        arr: "93",
+        dates: "18 Oct 2026 – 3 Apr 2027",
+        row: "radar",
+        badge: "Tier 1 · Free",
+        badgeType: "free",
+        venueType: "Gallery",
+        tier: 1,
+        tags: ["Installation", "Modern", "Free", "Solo Show"],
+        gradient: "linear-gradient(135deg, #2D2A4A 0%, #6A4C93 52%, #E56B6F 100%)",
+        mediumLabel: "Light Installation",
+        reason: "Worth the quick hop out of town — monumental fluorescent light works in an industrial hangar.",
+        desc: "Rare assembly of Flavin's corner fluorescent light series installed across Gagosian's expansive Le Bourget architecture."
+      },
+
+      // MAJOR SHOWS
+      {
+        id: "monet-orsay",
+        title: "Claude Monet: I Spend My Life Painting",
+        venue: "Musée d'Orsay",
+        arr: "7e",
+        dates: "30 Sep 2026 – 24 Jan 2027",
+        row: "major",
+        badge: "Major Show",
+        badgeType: "new",
+        venueType: "Museum",
+        tier: 1,
+        tags: ["Painting", "Impressionism", "History", "Solo Show"],
+        gradient: "linear-gradient(135deg, #32506A 0%, #6A90A8 55%, #C8C1B4 100%)",
+        mediumLabel: "Centenary Retrospective",
+        reason: "Flagship Paris autumn/winter retrospective marking the Monet centenary.",
+        desc: "Sweeping survey highlighting Monet's lifelong visual discipline from early coastal studies to late Giverny canvases."
+      },
+      {
+        id: "gustave-fayet",
+        title: "Gustave Fayet: Collector – Designer",
+        venue: "Fondation Louis Vuitton",
+        arr: "16e",
+        dates: "9 Oct 2026 – 8 Mar 2027",
+        row: "major",
+        badge: "Major Show",
+        badgeType: "new",
+        venueType: "Foundation",
+        tier: 1,
+        tags: ["Painting", "Modern", "Architecture & Design", "History"],
+        gradient: "linear-gradient(135deg, #3F334D 0%, #7C5C6E 55%, #CE9E62 100%)",
+        mediumLabel: "Modern Icons · Design",
+        reason: "Signature Bois de Boulogne exhibition pairing Gauguin, Redon, and decorative arts.",
+        desc: "Spotlights the collector and artist who championed early modernists alongside bold decorative arts commissions."
+      },
+      {
+        id: "chaos-monde",
+        title: "Le chaos-monde 1918–1948",
+        venue: "Musée Picasso",
+        arr: "3e",
+        dates: "6 Oct 2026 – 7 Feb 2027",
+        row: "major",
+        badge: "Major Show",
+        badgeType: "new",
+        venueType: "Museum",
+        tier: 1,
+        tags: ["Painting", "Modern", "History", "Sculpture"],
+        gradient: "linear-gradient(135deg, #2D2B29 0%, #6F5E53 55%, #B85D43 100%)",
+        mediumLabel: "Modern History",
+        reason: "Core Marais museum anchor linking interwar turbulence and avant-garde form.",
+        desc: "Examines three decades of political rupture, surrealist experimentation, and artistic resistance across Europe."
+      },
+      {
+        id: "kjm-mam",
+        title: "Kerry James Marshall: The Histories",
+        venue: "Musée d'Art Moderne de Paris",
+        arr: "16e",
+        dates: "18 Sep 2026 – 24 Jan 2027",
+        row: "major",
+        badge: "Major Show",
+        badgeType: "new",
+        venueType: "Museum",
+        tier: 1,
+        tags: ["Painting", "Contemporary", "History", "Solo Show"],
+        gradient: "linear-gradient(135deg, #1E272E 0%, #4C5F6B 55%, #B8863B 100%)",
+        mediumLabel: "Monumental Painting",
+        reason: "One of the strongest contemporary painting surveys in Paris this winter.",
+        desc: "Monumental history paintings re-centering everyday life, portraiture, and classical composition."
+      },
+
+      // NEW & OPENING (Museums + Tier 1 Galleries)
+      {
+        id: "mika-ninagawa",
+        title: "Mika Ninagawa with EiM: Alive with Shadows",
+        venue: "Grand Palais",
+        arr: "8e",
+        dates: "16 Dec 2026 – 21 Mar 2027",
+        row: "opening",
+        badge: "Just Opened",
+        badgeType: "new",
+        venueType: "Museum",
+        tier: 1,
+        tags: ["Photography", "Installation", "Video & Film", "Contemporary"],
+        gradient: "linear-gradient(135deg, #7A1C4B 0%, #C2436B 55%, #E89973 100%)",
+        mediumLabel: "Photo · Immersive",
+        reason: "Fresh December opening bringing saturated color installations to the Grand Palais.",
+        desc: "Immersive collaboration spanning photography, film, and light environments crafted with creative team EiM."
+      },
+      {
+        id: "girls-gp",
+        title: "Girls: Adolescence, Fashion, Rebellion",
+        venue: "Grand Palais",
+        arr: "8e",
+        dates: "9 Dec 2026 – 21 Mar 2027",
+        row: "opening",
+        badge: "Just Opened",
+        badgeType: "new",
+        venueType: "Museum",
+        tier: 1,
+        tags: ["Fashion", "Photography", "Contemporary", "History"],
+        gradient: "linear-gradient(135deg, #433A5A 0%, #8C6D8A 58%, #E4B7B2 100%)",
+        mediumLabel: "Fashion · Culture",
+        reason: "Newly opened thematic survey pairing archival photography with contemporary styling.",
+        desc: "Explores youth identity, subculture, and rebellion across decades of photography, dress, and moving image."
+      },
+      {
+        id: "richard-hunt",
+        title: "Richard Hunt: Winged Forms",
+        venue: "White Cube",
+        arr: "8e",
+        dates: "22 Jan – 27 Feb 2027",
+        row: "opening",
+        badge: "Tier 1 Gallery",
+        badgeType: "tier1",
+        venueType: "Gallery",
+        tier: 1,
+        tags: ["Sculpture", "Modern", "Free", "Solo Show"],
+        gradient: "linear-gradient(135deg, #2D3436 0%, #636E72 58%, #B87354 100%)",
+        mediumLabel: "Welded Sculpture · Free",
+        reason: "Tier 1 gallery opening on avenue Matignon — keeps New & Opening lively between museum seasons.",
+        desc: "Dynamic welded metal sculptures balancing industrial rigor and soaring organic abstraction."
+      },
+      {
+        id: "marian-goodman-jan",
+        title: "Joanna Piotrowska & Formafantasma",
+        venue: "Galerie Marian Goodman",
+        arr: "3e",
+        dates: "16 Jan – 20 Feb 2027",
+        row: "opening",
+        badge: "Tier 1 Gallery",
+        badgeType: "tier1",
+        venueType: "Gallery",
+        tier: 1,
+        tags: ["Photography", "Architecture & Design", "Contemporary", "Free"],
+        gradient: "linear-gradient(135deg, #4A443F 0%, #7E7469 58%, #B8ADA0 100%)",
+        mediumLabel: "Photo · Design · Free",
+        reason: "Upcoming January Marais opening from a museum-caliber blue-chip gallery.",
+        desc: "Dialogue pairing Piotrowska's taut silver-gelatin photography with Formafantasma's material research and spatial design."
+      },
+      {
+        id: "max-hetzler-jan",
+        title: "Tursic & Mille: Le Jardin",
+        venue: "Galerie Max Hetzler",
+        arr: "3e",
+        dates: "16 Jan – 6 Mar 2027",
+        row: "opening",
+        badge: "Tier 1 Gallery",
+        badgeType: "tier1",
+        venueType: "Gallery",
+        tier: 1,
+        tags: ["Painting", "Contemporary", "Free", "Solo Show"],
+        gradient: "linear-gradient(135deg, #375A4F 0%, #6A8F6B 55%, #DFB373 100%)",
+        mediumLabel: "Painting · Free",
+        reason: "Mid-January opening from a strong Marais contemporary program.",
+        desc: "Vibrant figurative and botanical canvases blending art-historical quotation with saturated contemporary color."
+      },
+
+      // AT THE GALLERIES (Row 5 — Tier 2 neighborhood galleries)
+      {
+        id: "crevecoeur",
+        title: "Natures mortes vivantes",
+        venue: "Crèvecoeur",
+        arr: "7e / 20e",
+        dates: "11 Dec 2026 – 30 Jan 2027",
+        row: "galleries",
+        badge: "Tier 2 · Free",
+        badgeType: "tier2",
+        venueType: "Gallery",
+        tier: 2,
+        tags: ["Contemporary", "Painting", "Sculpture", "Free"],
+        gradient: "linear-gradient(135deg, #5A4A42 0%, #967A6E 58%, #D8C0A8 100%)",
+        mediumLabel: "Group Show · Free",
+        reason: "Independent Paris gallery with fresh curatorial energy — great Saturday walk stop.",
+        desc: "Group exhibition playfully inverting classical still life traditions across painting and mixed media."
+      },
+      {
+        id: "baro",
+        title: "IMAYMANAM PACHA",
+        venue: "Baró",
+        arr: "3e",
+        dates: "29 Oct 2026 – 6 Jan 2027",
+        row: "galleries",
+        badge: "Tier 2 · Closing Soon",
+        badgeType: "tier2",
+        venueType: "Gallery",
+        tier: 2,
+        tags: ["Painting", "Contemporary", "Free", "Solo Show"],
+        gradient: "linear-gradient(135deg, #6E3B2B 0%, #B36A43 58%, #E3C17D 100%)",
+        mediumLabel: "Solo Gallery Show · Free",
+        reason: "Neighborhood gallery find closing first week of January.",
+        desc: "Violeta Quispe's luminous canvases uniting Andean storytelling, memory, and vivid chromatic patterning."
+      },
+      {
+        id: "cassandra-bird",
+        title: "Sylvia Ken: Land and Sky",
+        venue: "Cassandra Bird",
+        arr: "3e",
+        dates: "17 Oct 2026 – 17 Jan 2027",
+        row: "galleries",
+        badge: "Tier 2 · Free",
+        badgeType: "tier2",
+        venueType: "Gallery",
+        tier: 2,
+        tags: ["Painting", "Contemporary", "Free", "Solo Show"],
+        gradient: "linear-gradient(135deg, #2D4F6C 0%, #58818C 55%, #C4A265 100%)",
+        mediumLabel: "Painting · Free",
+        reason: "Focused solo show suited for a relaxed Haut-Marais gallery loop.",
+        desc: "Expansive painted landscapes grounded in layered mineral pigment and spatial horizon."
+      },
+      {
+        id: "mennour-kapoor",
+        title: "Anish Kapoor",
+        venue: "Mennour (6 rue du Pont de Lodi)",
+        arr: "6e",
+        dates: "13 Oct 2026 – 23 Jan 2027",
+        row: "galleries",
+        badge: "Tier 2 Toggle Demo",
+        badgeType: "tier2",
+        venueType: "Gallery",
+        tier: 2,
+        tags: ["Sculpture", "Contemporary", "Free", "Solo Show"],
+        gradient: "linear-gradient(135deg, #2B1018 0%, #6D1A2B 58%, #9B2C3F 100%)",
+        mediumLabel: "Sculpture · Reliefs",
+        reason: "Listed here to demo the Admin tier toggle in Profile — flip to Tier 1 to move it up to New & Opening.",
+        desc: "Tactile wall reliefs and deep pigment surfaces exploring weight, void, and absorbed light."
+      }
+    ];
+
+    const ROWS = [
+      { id: "closing", title: "Closing Soon", sub: "Final weeks before they close" },
+      { id: "radar", title: "Under the Radar", sub: "High-signal, quieter visits" },
+      { id: "major", title: "Major Shows", sub: "Anchor museums & foundations" },
+      { id: "opening", title: "New & Opening", sub: "Museums + Tier 1 galleries" },
+      { id: "galleries", title: "At the Galleries", sub: "Tier 2 neighborhood spaces" }
+    ];
+
+    const state = {
+      saved: new Set(["monet-orsay", "richard-hunt"]),
+      seen: new Set(["cezanne-grand-palais"]),
+      ignored: new Set(),
+      boostedTags: new Set(["Photography", "Contemporary"]),
+      selectedTag: null,
+      searchQuery: "",
+      activeTab: "discover",
+      myListSeg: "saved",
+      loggedOut: false,
+      activeShowId: null,
+      lastIgnoredId: null,
+      toastTimer: null
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    function getRowForShow(show) {
+      if (show.venueType === "Gallery") {
+        if (show.row === "opening" && show.tier === 2) return "galleries";
+        if (show.row === "galleries" && show.tier === 1) return "opening";
+      }
+      return show.row;
+    }
+
+    function badgeClass(type) {
+      if (type === "urgent") return "pill-urgent";
+      if (type === "tier1") return "pill-tier1";
+      if (type === "tier2") return "pill-tier2";
+      if (type === "free") return "pill-free";
+      return "pill-new";
+    }
+
+    function showToast(msg, undoId = null) {
+      const toast = $("toast");
+      $("toastMsg").textContent = msg;
+      $("toastUndo").style.display = undoId ? "inline" : "none";
+      state.lastIgnoredId = undoId;
+      toast.classList.add("show");
+      clearTimeout(state.toastTimer);
+      state.toastTimer = setTimeout(() => toast.classList.remove("show"), 3200);
+    }
+
+    function renderBadgeCount() {
+      const badge = $("navListBadge");
+      badge.textContent = state.saved.size;
+      badge.classList.toggle("hidden", state.saved.size === 0);
+      $("segSavedCount").textContent = state.saved.size;
+      $("segSeenCount").textContent = state.seen.size;
+    }
+
+    function buildCardHTML(show) {
+      const isSaved = state.saved.has(show.id);
+      const isSeen = state.seen.has(show.id);
+      const dynamicBadge = show.venueType === "Gallery"
+        ? (show.tier === 1 ? { text: "Tier 1 Gallery", cls: "pill-tier1" } : { text: "Tier 2 · Free", cls: "pill-tier2" })
+        : { text: show.badge, cls: badgeClass(show.badgeType) };
+
+      return `
+        <article class="card ${isSeen ? "is-seen" : ""}" data-id="${show.id}">
+          <div class="card-media" style="background:${show.gradient}" data-open="${show.id}">
+            <div class="media-badges">
+              <span class="pill ${dynamicBadge.cls}">${dynamicBadge.text}</span>
+            </div>
+            <div class="media-caption">
+              <span>${show.mediumLabel}</span>
+              <span>${show.arr}</span>
+            </div>
+          </div>
+          <div class="card-body" data-open="${show.id}">
+            <div class="card-venue">
+              <span>${show.venue}</span>
+              <span class="card-arr">${show.venueType}</span>
+            </div>
+            <h3 class="card-title">${show.title}</h3>
+            <div class="card-dates">${show.dates}</div>
+            <div class="card-tags">
+              ${show.tags.slice(0, 3).map(t => `<span class="tag">${t}</span>`).join("")}
+            </div>
+          </div>
+          <div class="card-actions">
+            <button class="card-btn btn-save ${isSaved ? "active" : ""}" data-action="save" data-id="${show.id}">
+              ${isSaved ? "&#10003; On List" : "+ List"}
+            </button>
+            <button class="card-btn btn-seen ${isSeen ? "active" : ""}" data-action="seen" data-id="${show.id}">
+              ${isSeen ? "&#10003; Seen" : "Seen"}
+            </button>
+            <button class="card-btn btn-ignore" data-action="ignore" data-id="${show.id}">
+              Ignore
+            </button>
+          </div>
+        </article>
+      `;
+    }
+
+    function renderDiscover() {
+      const root = $("carousels-root");
+      root.innerHTML = ROWS.map(row => {
+        const items = SHOWS.filter(s => getRowForShow(s) === row.id && !state.ignored.has(s.id));
+        return `
+          <section class="carousel-section">
+            <div class="section-head">
+              <div class="section-title-group">
+                <h2 class="section-title">${row.title}</h2>
+                <span class="section-sub">${row.sub}</span>
+              </div>
+              <span class="section-count">${items.length} shows</span>
+            </div>
+            <div class="carousel-track">
+              ${items.length
+                ? items.map(buildCardHTML).join("")
+                : `<div class="empty-row">All cards hidden. Restore them in <strong>Profile</strong>.</div>`
+              }
+            </div>
+          </section>
+        `;
+      }).join("");
+    }
+
+    function renderMyList() {
+      const root = $("mylist-root");
+      const set = state.myListSeg === "saved" ? state.saved : state.seen;
+      const items = SHOWS.filter(s => set.has(s.id));
+      if (!items.length) {
+        root.innerHTML = `<div class="empty-row">Nothing here yet — tap <strong>+ List</strong> or <strong>Seen</strong> on any show card in Discover.</div>`;
+        return;
+      }
+      root.innerHTML = items.map(s => `
+        <div class="list-item" data-open="${s.id}">
+          <div class="list-swatch" style="background:${s.gradient}"></div>
+          <div class="list-info">
+            <div class="list-venue">${s.venue} · ${s.arr}</div>
+            <div class="list-title">${s.title}</div>
+            <div class="list-dates">${s.dates}</div>
+          </div>
+          <button class="list-remove" data-action="${state.myListSeg === "saved" ? "save" : "seen"}" data-id="${s.id}">
+            ${state.myListSeg === "saved" ? "On List" : "Seen"} &times;
+          </button>
+        </div>
+      `).join("");
+    }
+
+    function renderSearch() {
+      $("tagChips").innerHTML = TAGS.map(tag => `
+        <button class="chip ${state.selectedTag === tag ? "active" : ""}" data-tag="${tag}">
+          ${state.boostedTags.has(tag) && state.selectedTag !== tag ? "&#10023; " : ""}${tag}
+        </button>
+      `).join("");
+
+      const q = state.searchQuery.trim().toLowerCase();
+      const filtered = SHOWS.filter(s => {
+        if (state.selectedTag && !s.tags.includes(state.selectedTag)) return false;
+        if (!q) return true;
+        return [s.title, s.venue, s.arr, s.venueType, ...s.tags].join(" ").toLowerCase().includes(q);
+      });
+
+      $("search-results").innerHTML = filtered.length
+        ? filtered.map(s => `
+          <div class="list-item" data-open="${s.id}">
+            <div class="list-swatch" style="background:${s.gradient}"></div>
+            <div class="list-info">
+              <div class="list-venue">${s.venue} · ${s.arr}</div>
+              <div class="list-title">${s.title}</div>
+              <div class="list-dates">${s.dates}</div>
+            </div>
+            <button class="list-remove" data-action="save" data-id="${s.id}">
+              ${state.saved.has(s.id) ? "&#10003; On List" : "+ List"}
+            </button>
+          </div>
+        `).join("")
+        : `<div class="empty-row">No matching exhibitions. Try clearing the tag filter.</div>`;
+    }
+
+    function renderProfile() {
+      $("toggleLoggedOut").checked = state.loggedOut;
+      $("loggedOutBanner").classList.toggle("show", state.loggedOut);
+
+      $("profileTags").innerHTML = TAGS.slice(0, 12).map(tag => `
+        <button class="chip ${state.boostedTags.has(tag) ? "active" : ""}" data-boost="${tag}">
+          ${tag}
+        </button>
+      `).join("");
+
+      const galleries = SHOWS.filter(s => s.venueType === "Gallery");
+      $("adminVenues").innerHTML = galleries.map(g => `
+        <div class="admin-row">
+          <div>
+            <strong>${g.venue}</strong><br />
+            <span style="color:var(--ink-muted)">${g.title}</span>
+          </div>
+          <button class="admin-tier-badge ${g.tier === 1 ? "t1" : ""}" data-toggle-tier="${g.id}">
+            Tier ${g.tier} ${g.tier === 1 ? "→ New & Opening" : "→ Galleries"}
+          </button>
+        </div>
+      `).join("");
+    }
+
+    function openDrawer(id) {
+      const show = SHOWS.find(s => s.id === id);
+      if (!show) return;
+      state.activeShowId = id;
+      $("drawerHero").style.background = show.gradient;
+      const tierBadge = show.venueType === "Gallery"
+        ? `<span class="pill ${show.tier === 1 ? "pill-tier1" : "pill-tier2"}">Tier ${show.tier} Gallery</span>`
+        : `<span class="pill ${badgeClass(show.badgeType)}">${show.badge}</span>`;
+      $("drawerBadges").innerHTML = tierBadge;
+      $("drawerHeroCaption").innerHTML = `<span>${show.mediumLabel}</span><span>${show.arr}</span>`;
+      $("drawerVenue").innerHTML = `<span>${show.venue}</span><span class="card-arr">${show.venueType}</span>`;
+      $("drawerTitle").textContent = show.title;
+      $("drawerMeta").textContent = `${show.dates} · Paris ${show.arr}`;
+      $("drawerTags").innerHTML = show.tags.map(t => `<span class="tag">${t}</span>`).join("");
+      $("drawerWhy").innerHTML = `<strong>Why it's surfaced:</strong> ${show.reason}`;
+      $("drawerDesc").textContent = show.desc;
+      syncDrawerButtons();
+      $("drawerBackdrop").classList.add("open");
+      $("drawer").classList.add("open");
+      $("drawer").setAttribute("aria-hidden", "false");
+    }
+
+    function syncDrawerButtons() {
+      const id = state.activeShowId;
+      if (!id) return;
+      const isSaved = state.saved.has(id);
+      const isSeen = state.seen.has(id);
+      const saveBtn = $("drawerSaveBtn");
+      saveBtn.textContent = isSaved ? "✓ On List" : "Add to List";
+      saveBtn.classList.toggle("active", isSaved);
+      const seenBtn = $("drawerSeenBtn");
+      seenBtn.textContent = isSeen ? "✓ Seen" : "Seen";
+      seenBtn.classList.toggle("active", isSeen);
+    }
+
+    function closeDrawer() {
+      $("drawerBackdrop").classList.remove("open");
+      $("drawer").classList.remove("open");
+      $("drawer").setAttribute("aria-hidden", "true");
+      state.activeShowId = null;
+    }
+
+    function handleAction(action, id) {
+      if (action === "save") {
+        if (state.saved.has(id)) {
+          state.saved.delete(id);
+          showToast("Removed from My List");
+        } else {
+          state.saved.add(id);
+          showToast("Saved — On List");
+        }
+      } else if (action === "seen") {
+        if (state.seen.has(id)) {
+          state.seen.delete(id);
+        } else {
+          state.seen.add(id);
+          showToast("Marked as Seen");
+        }
+      } else if (action === "ignore") {
+        state.ignored.add(id);
+        if (state.activeShowId === id) closeDrawer();
+        showToast("Hidden from Discover", id);
+      }
+      renderAll();
+      syncDrawerButtons();
+    }
+
+    function switchTab(tab) {
+      state.activeTab = tab;
+      document.querySelectorAll(".main-view").forEach(v => v.classList.remove("active"));
+      $(`view-${tab}`).classList.add("active");
+      document.querySelectorAll(".nav-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
+      window.scrollTo({ top: 0, behavior: "instant" });
+    }
+
+    function renderAll() {
+      renderBadgeCount();
+      renderDiscover();
+      renderMyList();
+      renderSearch();
+      renderProfile();
+    }
+
+    // Event delegation
+    document.addEventListener("click", (e) => {
+      const actionBtn = e.target.closest("[data-action]");
+      if (actionBtn) {
+        e.stopPropagation();
+        handleAction(actionBtn.dataset.action, actionBtn.dataset.id);
+        return;
+      }
+
+      const openTarget = e.target.closest("[data-open]");
+      if (openTarget) {
+        openDrawer(openTarget.dataset.open);
+        return;
+      }
+
+      const tagBtn = e.target.closest("[data-tag]");
+      if (tagBtn) {
+        const tag = tagBtn.dataset.tag;
+        state.selectedTag = state.selectedTag === tag ? null : tag;
+        renderSearch();
+        return;
+      }
+
+      const boostBtn = e.target.closest("[data-boost]");
+      if (boostBtn) {
+        const tag = boostBtn.dataset.boost;
+        if (state.boostedTags.has(tag)) state.boostedTags.delete(tag);
+        else state.boostedTags.add(tag);
+        renderProfile();
+        renderSearch();
+        return;
+      }
+
+      const tierBtn = e.target.closest("[data-toggle-tier]");
+      if (tierBtn) {
+        const show = SHOWS.find(s => s.id === tierBtn.dataset.toggleTier);
+        if (show) {
+          show.tier = show.tier === 1 ? 2 : 1;
+          showToast(`${show.venue} moved to Tier ${show.tier}`);
+          renderAll();
+        }
+        return;
+      }
+
+      const navBtn = e.target.closest(".nav-btn");
+      if (navBtn) {
+        switchTab(navBtn.dataset.tab);
+      }
+    });
+
+    $("searchInput").addEventListener("input", (e) => {
+      state.searchQuery = e.target.value;
+      renderSearch();
+    });
+
+    $("segSaved").addEventListener("click", () => {
+      state.myListSeg = "saved";
+      $("segSaved").classList.add("active");
+      $("segSeen").classList.remove("active");
+      renderMyList();
+    });
+    $("segSeen").addEventListener("click", () => {
+      state.myListSeg = "seen";
+      $("segSeen").classList.add("active");
+      $("segSaved").classList.remove("active");
+      renderMyList();
+    });
+
+    $("toggleLoggedOut").addEventListener("change", (e) => {
+      state.loggedOut = e.target.checked;
+      $("loggedOutBanner").classList.toggle("show", state.loggedOut);
+    });
+    $("btnSignIn").addEventListener("click", () => {
+      state.loggedOut = false;
+      renderProfile();
+      showToast("Signed in (preview)");
+    });
+    $("btnResetIgnored").addEventListener("click", () => {
+      state.ignored.clear();
+      renderDiscover();
+      showToast("All dismissed cards restored");
+    });
+
+    $("drawerBackdrop").addEventListener("click", closeDrawer);
+    $("drawerClose").addEventListener("click", closeDrawer);
+    $("drawerSaveBtn").addEventListener("click", () => handleAction("save", state.activeShowId));
+    $("drawerSeenBtn").addEventListener("click", () => handleAction("seen", state.activeShowId));
+    $("drawerIgnoreBtn").addEventListener("click", () => handleAction("ignore", state.activeShowId));
+
+    $("toastUndo").addEventListener("click", () => {
+      if (state.lastIgnoredId) {
+        state.ignored.delete(state.lastIgnoredId);
+        state.lastIgnoredId = null;
+        $("toast").classList.remove("show");
+        renderDiscover();
+      }
+    });
+
+    $("btnMobile").addEventListener("click", () => {
+      document.body.classList.remove("full-width");
+      $("btnMobile").classList.add("active");
+      $("btnWide").classList.remove("active");
+    });
+    $("btnWide").addEventListener("click", () => {
+      document.body.classList.add("full-width");
+      $("btnWide").classList.add("active");
+      $("btnMobile").classList.remove("active");
+    });
+
+    renderAll();
+  </script>
+</body>
+</html>

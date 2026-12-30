@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="<%= lang %>">
+<%- include('partials/head') %>
+<body class="app-body">
+    <div class="app-shell">
+        <%- include('partials/app-header') %>
+
+        <main class="padded-main">
+            <h1 class="page-heading"><%= t('my_list_title') %></h1>
+
+            <% if (!userId) { %>
+                <div class="carousel-empty" style="margin-top: 14px;">
+                    <p style="margin: 0 0 14px;"><%= t('logged_out_cta') %></p>
+                    <a href="/login" class="logged-out-banner-btn"><%= t('sign_in') %></a>
+                </div>
+            <% } else { %>
+                <div class="chip-row mylist-segments" role="tablist">
+                    <button type="button" class="filter-chip active" data-list-tab="all" onclick="filterMyList('all', this)"><%= t('my_list_all') %></button>
+                    <button type="button" class="filter-chip" data-list-tab="must-see" onclick="filterMyList('must-see', this)"><%= t('my_list_must_see') %> (<%= mustSee.length %>)</button>
+                    <button type="button" class="filter-chip" data-list-tab="seen" onclick="filterMyList('seen', this)"><%= t('my_list_seen') %> (<%= seen.length %>)</button>
+                </div>
+
+                <section class="list-section" data-list-section="must-see" style="margin-top: 8px;">
+                    <h2 class="section-title"><%= t('my_list_must_see') %> <span class="section-count">(<%= mustSee.length %>)</span></h2>
+                    <% if (mustSee.length > 0) { %>
+                        <div class="compact-list">
+                            <% mustSee.forEach(item => { const expo = item.exhibition; %>
+                                <div class="compact-row" data-exhibition-id="<%= expo.id %>" data-priority="Must See">
+                                    <a href="<%= item.url %>" class="compact-row-link" onclick="event.preventDefault(); openDetailDrawer('<%= expo.id %>')">
+                                        <div class="compact-thumb">
+                                            <% if (expo.coverUrl) { %>
+                                                <img src="<%= expo.coverUrl %>" alt="<%= expo.title %>" loading="lazy" onerror="this.style.display='none';">
+                                            <% } %>
+                                        </div>
+                                        <div class="compact-info">
+                                            <div class="compact-title"><%= expo.title %></div>
+                                            <div class="compact-meta"><%= expo.venueName %><%= item.arrondissement ? ' · ' + item.arrondissement : '' %></div>
+                                            <div class="compact-date <%= item.isClosingSoon ? 'is-urgent' : '' %>">
+                                                <%= t('date_through').replace('{date}', expo.endDate.toLocaleDateString(lang === 'fr' ? 'fr-FR' : 'en-US', { day: 'numeric', month: 'short' })) %>
+                                            </div>
+                                        </div>
+                                    </a>
+                                    <button
+                                        type="button"
+                                        class="compact-star-btn active"
+                                        data-action="must-see"
+                                        aria-label="<%= t('action_on_list') %>"
+                                        aria-pressed="true"
+                                        onclick="toggleMustSee('<%= expo.id %>', this)"
+                                    >★</button>
+                                </div>
+                            <% }); %>
+                        </div>
+                    <% } else { %>
+                        <div class="carousel-empty"><%= t('my_list_empty_must_see') %></div>
+                    <% } %>
+                </section>
+
+                <section class="list-section" data-list-section="seen" style="margin-top: 28px;">
+                    <h2 class="section-title"><%= t('my_list_seen') %> <span class="section-count">(<%= seen.length %>)</span></h2>
+                    <% if (seen.length > 0) { %>
+                        <div class="compact-list">
+                            <% seen.forEach(item => { const expo = item.exhibition; %>
+                                <div class="compact-row" data-exhibition-id="<%= expo.id %>" data-priority="Seen">
+                                    <a href="<%= item.url %>" class="compact-row-link" onclick="event.preventDefault(); openDetailDrawer('<%= expo.id %>')">
+                                        <div class="compact-thumb">
+                                            <% if (expo.coverUrl) { %>
+                                                <img src="<%= expo.coverUrl %>" alt="<%= expo.title %>" loading="lazy" onerror="this.style.display='none';">
+                                            <% } %>
+                                        </div>
+                                        <div class="compact-info">
+                                            <div class="compact-title"><%= expo.title %></div>
+                                            <div class="compact-meta"><%= expo.venueName %></div>
+                                            <% if (expo.userReaction) { %>
+                                                <div class="compact-reaction"><%= t('seen_' + expo.userReaction) %></div>
+                                            <% } %>
+                                        </div>
+                                    </a>
+                                </div>
+                            <% }); %>
+                        </div>
+                    <% } else { %>
+                        <div class="carousel-empty"><%= t('my_list_empty_seen') %></div>
+                    <% } %>
+                </section>
+
+                <% if (typeof endedMustSee !== 'undefined' && endedMustSee.length > 0) { %>
+                    <section class="list-section" data-list-section="ended" style="margin-top: 24px;">
+                        <details class="ended-details" style="margin-top: 0;">
+                            <summary class="ended-summary">
+                                <span><%= t('my_list_ended') %> (<%= endedMustSee.length %>)</span>
+                                <span class="ended-chevron" aria-hidden="true">▸</span>
+                            </summary>
+                            <div class="compact-list" style="margin-top: 10px;">
+                                <% endedMustSee.forEach(item => { const expo = item.exhibition; %>
+                                    <div class="compact-row is-ended" data-exhibition-id="<%= expo.id %>" data-priority="Must See">
+                                        <a href="<%= item.url %>" class="compact-row-link" onclick="event.preventDefault(); openDetailDrawer('<%= expo.id %>')">
+                                            <div class="compact-thumb">
+                                                <% if (expo.coverUrl) { %>
+                                                    <img src="<%= expo.coverUrl %>" alt="<%= expo.title %>" loading="lazy" onerror="this.style.display='none';">
+                                                <% } %>
+                                            </div>
+                                            <div class="compact-info">
+                                                <div class="compact-title"><%= expo.title %></div>
+                                                <div class="compact-meta"><%= expo.venueName %><%= item.arrondissement ? ' · ' + item.arrondissement : '' %></div>
+                                                <div class="compact-date">
+                                                    <%= t('date_ended').replace('{date}', expo.endDate.toLocaleDateString(lang === 'fr' ? 'fr-FR' : 'en-US', { day: 'numeric', month: 'short' })) %>
+                                                </div>
+                                            </div>
+                                        </a>
+                                        <button
+                                            type="button"
+                                            class="compact-star-btn active"
+                                            data-action="must-see"
+                                            aria-label="<%= t('action_on_list') %>"
+                                            aria-pressed="true"
+                                            onclick="toggleMustSee('<%= expo.id %>', this)"
+                                        >★</button>
+                                    </div>
+                                <% }); %>
+                            </div>
+                        </details>
+                    </section>
+                <% } %>
+            <% } %>
+        </main>
+
+        <div id="discover-toast" class="discover-toast" role="status" aria-live="polite" hidden>
+            <span id="discover-toast-text"></span>
+            <button type="button" id="discover-toast-action" class="discover-toast-action" hidden></button>
+            <a id="discover-toast-link" class="discover-toast-action" href="/login" hidden><%= t('sign_in') %></a>
+        </div>
+
+        <%- include('partials/detail-drawer') %>
+        <%- include('partials/bottom-nav', { activeTab: 'my-list', mustSeeCount: mustSeeCount }) %>
+    </div>
+
+    <script>
+        window.discoverConfig = {
+            isLoggedIn: <%= userId ? 'true' : 'false' %>,
+            labels: {
+                mustSee: <%- JSON.stringify(t('action_must_see')) %>,
+                onList: <%- JSON.stringify(t('action_on_list')) %>,
+                hidden: <%- JSON.stringify(t('toast_hidden')) %>,
+                undo: <%- JSON.stringify(t('toast_undo')) %>,
+                loginRequired: <%- JSON.stringify(t('toast_login_required')) %>,
+                error: <%- JSON.stringify(t('toast_error')) %>
+            }
+        };
+
+        function filterMyList(tab, btn) {
+            document.querySelectorAll('[data-list-tab]').forEach(b => b.classList.remove('active'));
+            if (btn) btn.classList.add('active');
+            document.querySelectorAll('[data-list-section]').forEach(sec => {
+                const name = sec.dataset.listSection;
+                if (tab === 'all') {
+                    sec.hidden = false;
+                } else if (tab === 'must-see') {
+                    sec.hidden = name !== 'must-see';
+                } else if (tab === 'seen') {
+                    sec.hidden = name !== 'seen';
+                }
+            });
+        }
+    </script>
+    <script src="/discover.js"></script>
+</body>
+</html>

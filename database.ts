@@ -85,11 +85,30 @@ try { db.exec("ALTER TABLE venues ADD COLUMN city TEXT DEFAULT 'Paris';"); } cat
 try { db.exec("ALTER TABLE venues ADD COLUMN address TEXT;"); } catch (e) { /* Column already exists */ }
 try { db.exec("ALTER TABLE venues ADD COLUMN latitude REAL;"); } catch (e) { /* Column already exists */ }
 try { db.exec("ALTER TABLE venues ADD COLUMN longitude REAL;"); } catch (e) { /* Column already exists */ }
+try { db.exec("ALTER TABLE venues ADD COLUMN zipcode TEXT;"); } catch (e) { /* Column already exists */ }
+try { db.exec("ALTER TABLE venues ADD COLUMN venue_type TEXT DEFAULT 'institution';"); } catch (e) { /* Column already exists */ }
+try { db.exec("ALTER TABLE venues ADD COLUMN tier INTEGER;"); } catch (e) { /* Column already exists */ }
 try { db.exec("ALTER TABLE exhibitions ADD COLUMN city TEXT DEFAULT 'Paris';"); } catch (e) { /* Column already exists */ }
 try { db.exec("ALTER TABLE exhibitions ADD COLUMN updated_at TEXT;"); } catch (e) { /* Column already exists */ }
 try { db.exec("ALTER TABLE exhibitions ADD COLUMN in_feed INTEGER DEFAULT 0;"); } catch (e) { /* Column already exists */ }
+try { db.exec("ALTER TABLE exhibitions ADD COLUMN lead_text TEXT;"); } catch (e) { /* Column already exists */ }
+try { db.exec("ALTER TABLE exhibitions ADD COLUMN description TEXT;"); } catch (e) { /* Column already exists */ }
+try { db.exec("ALTER TABLE exhibitions ADD COLUMN tags TEXT;"); } catch (e) { /* Column already exists */ }
+try { db.exec("ALTER TABLE exhibitions ADD COLUMN is_editor_pick INTEGER DEFAULT 0;"); } catch (e) { /* Column already exists */ }
+try { db.exec("ALTER TABLE exhibitions ADD COLUMN editor_note TEXT;"); } catch (e) { /* Column already exists */ }
+try { db.exec("ALTER TABLE exhibitions ADD COLUMN vernissage_start TEXT;"); } catch (e) { /* Column already exists */ }
+try { db.exec("ALTER TABLE exhibitions ADD COLUMN vernissage_end TEXT;"); } catch (e) { /* Column already exists */ }
+try { db.exec("ALTER TABLE exhibitions ADD COLUMN end_date_estimated INTEGER DEFAULT 0;"); } catch (e) { /* Column already exists */ }
+try { db.exec("ALTER TABLE user_preferences ADD COLUMN reaction TEXT;"); } catch (e) { /* Column already exists */ }
 
 db.exec(`
+    CREATE TABLE IF NOT EXISTS user_favorite_tags (
+        user_id INTEGER NOT NULL,
+        tag TEXT NOT NULL,
+        PRIMARY KEY (user_id, tag),
+        FOREIGN KEY (user_id) REFERENCES users(id)
+    );
+
     CREATE TABLE IF NOT EXISTS sync_state (
         city TEXT PRIMARY KEY,
         cache_mtime_ms INTEGER,
@@ -97,8 +116,13 @@ db.exec(`
     );
 `);
 
-// Set default cities for existing records if they are null
+// Set default values for existing records if they are null
 db.exec("UPDATE venues SET city = 'Paris' WHERE city IS NULL;");
+db.exec("UPDATE venues SET venue_type = 'institution' WHERE venue_type IS NULL;");
 db.exec("UPDATE exhibitions SET city = 'Paris' WHERE city IS NULL;");
+db.exec("UPDATE exhibitions SET is_editor_pick = 0 WHERE is_editor_pick IS NULL;");
+db.exec("UPDATE exhibitions SET end_date_estimated = 0 WHERE end_date_estimated IS NULL;");
+// Migrate legacy 'Attended' priority to 'Seen' (leaving 'Recommended' and 'Nice to See' untouched)
+db.exec("UPDATE user_preferences SET priority = 'Seen' WHERE priority = 'Attended';");
 
 export default db;

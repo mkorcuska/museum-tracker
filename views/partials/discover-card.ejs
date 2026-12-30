@@ -1,0 +1,82 @@
+<% const expo = card.exhibition; %>
+<article
+    class="d-card"
+    data-exhibition-id="<%= expo.id %>"
+    data-priority="<%= expo.userPriority || 'Unprioritized' %>"
+    data-row="<%= rowId %>"
+>
+    <a
+        href="<%= card.url %>"
+        class="d-card-link"
+        onclick="event.preventDefault(); openDetailDrawer('<%= expo.id %>', { fromWildcard: <%= card.pill && card.pill.variant === 'wildcard' ? 'true' : 'false' %> })"
+    >
+        <div class="d-card-media" style="background: <%= card.placeholderGradient %>;">
+            <% if (expo.coverUrl) { %>
+                <img
+                    class="d-card-img"
+                    src="<%= expo.coverUrl %>"
+                    alt="<%= expo.title %>"
+                    loading="lazy"
+                    onerror="this.style.display='none';"
+                >
+            <% } %>
+            <% if (card.pill) { %>
+                <span class="d-pill d-pill-<%= card.pill.variant %>"><%= card.pill.text %></span>
+            <% } %>
+        </div>
+
+        <div class="d-card-body">
+            <h3 class="d-card-title"><%= expo.title %></h3>
+            <p class="d-card-venue">
+                <span class="d-card-venue-name"><%= expo.venueName %></span>
+                <% if (card.arrondissement) { %>
+                    <span class="d-card-arr"><%= card.arrondissement %></span>
+                <% } %>
+            </p>
+            <p class="d-card-date <%= card.isUrgentDate ? 'is-urgent' : '' %>"><%= card.dateText %></p>
+            <% if (rowId === 'under_the_radar' && expo.editorNote) { %>
+                <p class="d-card-note"><%= expo.editorNote %></p>
+            <% } %>
+        </div>
+    </a>
+
+    <div class="d-card-actions">
+        <button
+            type="button"
+            class="d-btn d-btn-save <%= card.isMustSee ? 'active' : '' %>"
+            data-action="must-see"
+            aria-pressed="<%= card.isMustSee ? 'true' : 'false' %>"
+            onclick="toggleMustSee('<%= expo.id %>', this)"
+        >
+            <span class="d-btn-star" aria-hidden="true">★</span>
+            <span class="d-btn-label"><%= card.isMustSee ? t('action_on_list') : t('action_must_see') %></span>
+        </button>
+        <button
+            type="button"
+            class="d-btn d-btn-seen"
+            data-action="seen"
+            onclick="openSeenPrompt('<%= expo.id %>', this)"
+        >
+            <span aria-hidden="true">✓</span>
+            <span><%= t('action_seen') %></span>
+        </button>
+        <button
+            type="button"
+            class="d-btn d-btn-ignore"
+            data-action="ignore"
+            onclick="ignoreExhibition('<%= expo.id %>', this)"
+        >
+            <span aria-hidden="true">×</span>
+            <span><%= t('action_ignore') %></span>
+        </button>
+    </div>
+
+    <div class="d-seen-bar" hidden>
+        <span class="d-seen-prompt"><%= t('seen_prompt') %></span>
+        <div class="d-seen-choices">
+            <button type="button" class="d-seen-choice" onclick="submitSeen('<%= expo.id %>', 'loved')"><%= t('seen_loved') %></button>
+            <button type="button" class="d-seen-choice" onclick="submitSeen('<%= expo.id %>', 'okay')"><%= t('seen_okay') %></button>
+            <button type="button" class="d-seen-choice d-seen-skip" onclick="submitSeen('<%= expo.id %>', 'skip')"><%= t('seen_skip') %></button>
+        </div>
+    </div>
+</article>

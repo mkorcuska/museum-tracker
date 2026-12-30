@@ -102,7 +102,7 @@ h1 {
 .recommended { background-color: #f2994a; }
 .must-see { background-color: #d73a49; }
 .nice-to-see { background-color: #0366d6; }
-.attended { background-color: #28a745; }
+.attended, .seen { background-color: #28a745; }
 .ignore { background-color: #6a737d; }
 .unprioritized { background-color: #444646; }
 

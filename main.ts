@@ -109,7 +109,17 @@ app.use('/admin', adminRouter);
 // ==========================================
 const PORT = Number(process.env.PORT) || 3000;
 
-app.listen(PORT, '0.0.0.0', () => {
+app.listen(PORT, '0.0.0.0', (err?: Error) => {
+    if (err) {
+        const code = (err as NodeJS.ErrnoException).code;
+        if (code === 'EADDRINUSE') {
+            console.error(`❌ Port ${PORT} is already in use. Stop the existing server first (e.g. kill $(lsof -ti :${PORT})).`);
+        } else {
+            console.error(`❌ Failed to start server on port ${PORT}:`, err);
+        }
+        process.exit(1);
+    }
+
     console.log(`🚀 Server ready on port ${PORT}`);
 
     console.log("Checking for initial data sync in background...");

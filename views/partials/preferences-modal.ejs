@@ -1,0 +1,76 @@
+<div id="pref-backdrop" class="sheet-backdrop" hidden></div>
+<aside id="pref-modal" class="pref-modal" role="dialog" aria-modal="true" aria-labelledby="pref-modal-title" hidden>
+    <div class="sheet-handle" aria-hidden="true"></div>
+
+    <div class="pref-head">
+        <div>
+            <h2 id="pref-modal-title" class="pref-title"><%= t('pref_title') %></h2>
+            <p class="pref-subtitle"><%= t('pref_subtitle') %></p>
+        </div>
+        <button type="button" id="pref-close-btn" class="detail-float-btn is-light" aria-label="<%= t('drawer_close') %>">×</button>
+    </div>
+
+    <div class="pref-tabs" role="tablist">
+        <button type="button" class="pref-tab active" role="tab" aria-selected="true" data-pref-tab="venues"><%= t('pref_tab_venues') %></button>
+        <button type="button" class="pref-tab" role="tab" aria-selected="false" data-pref-tab="genres"><%= t('pref_tab_genres') %></button>
+    </div>
+
+    <div class="pref-body">
+        <div id="pref-loading" class="detail-loading" hidden><%= t('drawer_loading') %></div>
+        <div id="pref-error" class="detail-error" hidden><%= t('drawer_error') %></div>
+
+        <div id="pref-panel-venues" class="pref-panel" hidden>
+            <div class="search-input-wrap" style="margin-bottom: 14px;">
+                <svg class="search-icon-svg" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="11" cy="11" r="7"/>
+                    <line x1="20" y1="20" x2="16.2" y2="16.2"/>
+                </svg>
+                <input
+                    type="search"
+                    id="pref-venue-search"
+                    class="search-input has-icon"
+                    placeholder="<%= t('pref_venue_search_placeholder') %>"
+                    autocomplete="off"
+                >
+                <button type="button" id="pref-venue-clear" class="search-clear-btn" aria-label="Clear" hidden>×</button>
+            </div>
+
+            <div id="pref-venues-default">
+                <div id="pref-other-fav-wrap" hidden>
+                    <div class="search-genre-group-label"><%= t('pref_other_fav_venues_label') %></div>
+                    <div id="pref-other-fav-list" class="pref-pill-wrap" style="margin-bottom: 16px;"></div>
+                </div>
+                <div class="search-genre-group-label"><%= t('pref_curated_venues_label') %></div>
+                <div id="pref-curated-grid" class="pref-venue-grid"></div>
+            </div>
+
+            <div id="pref-venues-search-results" hidden>
+                <div id="pref-search-list" class="pref-venue-grid"></div>
+                <p id="pref-venues-empty" class="pref-empty-msg" hidden><%= t('pref_no_venues_match') %></p>
+            </div>
+        </div>
+
+        <div id="pref-panel-genres" class="pref-panel" hidden>
+            <div id="pref-genres-groups"></div>
+        </div>
+    </div>
+
+    <div class="pref-footer">
+        <span id="pref-summary" class="pref-summary"></span>
+        <button type="button" id="pref-done-btn" class="pref-done-btn"><%= t('pref_done') %></button>
+    </div>
+</aside>
+
+<script>
+    window.prefConfig = {
+        isLoggedIn: <%= userId ? 'true' : 'false' %>,
+        labels: {
+            summary: <%- JSON.stringify(t('pref_summary')) %>,
+            venuesCount: <%- JSON.stringify(t('profile_venues_count')) %>,
+            genresCount: <%- JSON.stringify(t('profile_genres_count')) %>,
+            loginRequired: <%- JSON.stringify(t('toast_login_required')) %>,
+            error: <%- JSON.stringify(t('toast_error')) %>
+        }
+    };
+</script>
+<script src="/preferences.js"></script>

@@ -2,6 +2,7 @@
 import db from './database';
 import * as fs from 'fs'; // if you still need fs for other things
 import crypto from 'crypto';
+import type { ExhibitionTag } from './tags';
 
 /** The threshold in days below which an exhibition is automatically ignored (unless at a high-value venue) */
 export const SHORT_DURATION_IN_DAYS = 10;
@@ -13,7 +14,7 @@ export const PRIORITIES = [
   'Recommended',
   'Nice to See',
   'Ignore',
-  'Attended',
+  'Seen',
 ] as const;
 
 export type Priority = typeof PRIORITIES[number];
@@ -24,11 +25,20 @@ export const USER_CHOICES = [
   'Recommended',
   'Nice to See',
   'Ignore',
-  'Attended',
+  'Seen',
 ] as const;
 
 export type UserChoice = typeof USER_CHOICES[number];
 export type CalculatedPriority = 'Ignore' | 'Recommended' | 'Unprioritized';
+
+export const SEEN_REACTIONS = ['loved', 'okay', 'skip'] as const;
+export type SeenReaction = typeof SEEN_REACTIONS[number];
+
+export type VenueType = 'institution' | 'gallery' | 'independent';
+
+export function isSeenReaction(value: unknown): value is SeenReaction {
+  return typeof value === 'string' && (SEEN_REACTIONS as readonly string[]).includes(value);
+}
 
 export function isPriority(value: unknown): value is Priority {
   return typeof value === 'string' && (PRIORITIES as readonly string[]).includes(value);
@@ -42,8 +52,21 @@ export interface NormalizedVenue {
   name: string;
   city: string;
   address?: string;
+  zipcode?: string;
   latitude?: number;
   longitude?: number;
+  venueType?: VenueType;
+  tier?: 1 | 2 | null;
+}
+
+export function normalizeForMatch(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/['’‘]/g, "'")
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
 }
 
 export class Venue {
@@ -51,37 +74,46 @@ export class Venue {
   name: string;
   city: string;
   address: string | null;
+  zipcode: string | null;
   latitude: number | null;
   longitude: number | null;
   isHighValue: boolean;
+  venueType: VenueType;
+  tier: 1 | 2 | null;
 
   constructor(data: NormalizedVenue, highValueList: string[]) {
     this.name = data.name || "Unknown Venue";
     this.city = data.city || 'Paris';
     this.address = typeof data.address === 'string' ? data.address : null;
+    this.zipcode = typeof data.zipcode === 'string' ? data.zipcode : null;
     this.latitude = data.latitude || null;
     this.longitude = data.longitude || null;
+    this.venueType = data.venueType || 'institution';
+    this.tier = data.tier === 1 || data.tier === 2 ? data.tier : null;
     
     // Generate a consistent ID from the name. Keep backwards compatibility for existing Paris venues.
     const cleanName = this.name.toLowerCase().replace(/\s+/g, '-').replace(/[^\w-]/g, '');
     this.id = this.city.toLowerCase() === 'paris' ? cleanName : `${this.city.toLowerCase()}-${cleanName}`;
 
-    // Logic that runs automatically on creation
-    this.isHighValue = highValueList.some(v =>
-      this.name.toLowerCase().includes(v.toLowerCase().trim())
-    );
+    // Logic that runs automatically on creation (accent- and whitespace-insensitive)
+    const normalizedVenueName = normalizeForMatch(this.name);
+    this.isHighValue = highValueList.some(v => {
+      const normalizedNeedle = normalizeForMatch(v);
+      return normalizedNeedle.length > 0 && normalizedVenueName.includes(normalizedNeedle);
+    });
   }
 
   save() {
     const stmt = db.prepare(`
-          INSERT INTO venues (id, name, city, address, latitude, longitude, is_high_value)
-          VALUES (@id, @name, @city, @address, @latitude, @longitude, @isHighValue)
+          INSERT INTO venues (id, name, city, address, zipcode, latitude, longitude, is_high_value, venue_type, tier)
+          VALUES (@id, @name, @city, @address, @zipcode, @latitude, @longitude, @isHighValue, @venueType, @tier)
           ON CONFLICT(id) DO UPDATE SET
             name = excluded.name,
             city = excluded.city,
-            address = excluded.address,
-            latitude = excluded.latitude,
-            longitude = excluded.longitude,
+            address = COALESCE(excluded.address, venues.address),
+            zipcode = COALESCE(excluded.zipcode, venues.zipcode),
+            latitude = COALESCE(excluded.latitude, venues.latitude),
+            longitude = COALESCE(excluded.longitude, venues.longitude),
             is_high_value = excluded.is_high_value
         `);
     stmt.run({
@@ -89,9 +121,12 @@ export class Venue {
       name: this.name ?? null,
       city: this.city ?? null,
       address: this.address ?? null,
+      zipcode: this.zipcode ?? null,
       latitude: this.latitude ?? null,
       longitude: this.longitude ?? null,
-      isHighValue: this.isHighValue ? 1 : 0
+      isHighValue: this.isHighValue ? 1 : 0,
+      venueType: this.venueType,
+      tier: this.tier
     });
   }
 }
@@ -128,6 +163,14 @@ export interface NormalizedExhibition {
   isFree: boolean;
   updatedAt?: Date;
   city: string;
+  leadText?: string;
+  description?: string;
+  tags?: ExhibitionTag[];
+  isEditorPick?: boolean;
+  editorNote?: string;
+  vernissageStart?: Date;
+  vernissageEnd?: Date;
+  endDateEstimated?: boolean;
 }
 
 export class Exhibition {
@@ -146,8 +189,17 @@ export class Exhibition {
   isClosingSoon: boolean;
   isActive: boolean;
   city: string;
+  leadText?: string;
+  description?: string;
+  tags: ExhibitionTag[];
+  isEditorPick: boolean;
+  editorNote?: string;
+  vernissageStart?: Date;
+  vernissageEnd?: Date;
+  endDateEstimated: boolean;
+  userReaction?: SeenReaction;
 
-  constructor(data: NormalizedExhibition, venue: Venue, userTag?: string) {
+  constructor(data: NormalizedExhibition, venue: Venue, userTag?: string, userReaction?: SeenReaction) {
     this.id = data.id;
     this.title = data.title;
     this.venue = venue;
@@ -159,6 +211,15 @@ export class Exhibition {
     this.coverUrl = data.coverUrl;
     this.isFree = data.isFree;
     this.city = data.city;
+    this.leadText = data.leadText;
+    this.description = data.description;
+    this.tags = data.tags ?? [];
+    this.isEditorPick = Boolean(data.isEditorPick);
+    this.editorNote = data.editorNote;
+    this.vernissageStart = data.vernissageStart;
+    this.vernissageEnd = data.vernissageEnd;
+    this.endDateEstimated = Boolean(data.endDateEstimated);
+    this.userReaction = userReaction;
     
     const now = new Date();
     const todayStart = new Date(now);
@@ -202,8 +263,8 @@ export class Exhibition {
   save() {
     const stmt = db.prepare(`
           INSERT INTO exhibitions (
-            id, title, venue_id, start_date, end_date, url, cover_url, is_free, city
-          ) VALUES (@id, @title, @venueId, @startDate, @endDate, @url, @coverUrl, @isFree, @city)
+            id, title, venue_id, start_date, end_date, url, cover_url, is_free, city, lead_text, description
+          ) VALUES (@id, @title, @venueId, @startDate, @endDate, @url, @coverUrl, @isFree, @city, @leadText, @description)
           ON CONFLICT(id) DO UPDATE SET
             title = excluded.title,
             venue_id = excluded.venue_id,
@@ -212,7 +273,9 @@ export class Exhibition {
             url = excluded.url,
             cover_url = excluded.cover_url,
             is_free = excluded.is_free,
-            city = excluded.city
+            city = excluded.city,
+            lead_text = excluded.lead_text,
+            description = excluded.description
         `);
 
     stmt.run({
@@ -224,7 +287,9 @@ export class Exhibition {
       url: this.url ?? null,
       coverUrl: this.coverUrl ?? null,
       isFree: this.isFree ? 1 : 0,
-      city: this.city ?? null
+      city: this.city ?? null,
+      leadText: this.leadText ?? null,
+      description: this.description ?? null
     });
   }
 }

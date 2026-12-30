@@ -33,16 +33,16 @@ async function generateDigestHTMLForUser(user: User): Promise<string | null> {
 
     // Filter logic (same as /admin/test-digest)
     const newFavorites = exhibitions.filter(e => 
-        e.isNew && e.venue.isHighValue && e.priority !== 'Ignore' && e.priority !== 'Attended'
+        e.isNew && e.venue.isHighValue && e.priority !== 'Ignore' && e.priority !== 'Seen'
     );
     const closingSoon = exhibitions.filter(e => 
         e.isClosingSoon && (e.venue.isHighValue || e.priority === 'Must See') && 
-        e.priority !== 'Ignore' && e.priority !== 'Attended' &&
+        e.priority !== 'Ignore' && e.priority !== 'Seen' &&
         !newFavorites.some(nf => nf.id === e.id)
     );
     const seenIds = new Set([...newFavorites, ...closingSoon].map(e => e.id));
     const mustSee = exhibitions.filter(e => 
-        e.priority === 'Must See' && !seenIds.has(e.id) && e.priority !== 'Ignore' && e.priority !== 'Attended'
+        e.priority === 'Must See' && !seenIds.has(e.id) && e.priority !== 'Ignore' && e.priority !== 'Seen'
     );
 
     if (newFavorites.length === 0 && closingSoon.length === 0 && mustSee.length === 0) {

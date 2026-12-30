@@ -1,0 +1,18 @@
+<header class="app-header">
+    <a href="/" class="app-brand">
+        <img src="/SeeSomeArtLogoHoriz.png" alt="SeeSome.art" class="app-brand-logo">
+    </a>
+    <div class="app-header-meta">
+        <div class="app-lang-toggle" aria-label="Language">
+            <a href="/set-lang/en" class="<%= lang === 'en' ? 'active' : '' %>">EN</a>
+            <span aria-hidden="true">/</span>
+            <a href="/set-lang/fr" class="<%= lang === 'fr' ? 'active' : '' %>">FR</a>
+        </div>
+        <% if (isAdmin) { %>
+            <a href="/admin" class="app-header-link"><%= t('admin') %></a>
+        <% } %>
+        <% if (!userId) { %>
+            <a href="/login" class="app-header-signin"><%= t('sign_in') %></a>
+        <% } %>
+    </div>
+</header>

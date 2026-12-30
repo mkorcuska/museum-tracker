@@ -1,6 +1,6 @@
 /**
  * Cycles through the available priorities for an exhibition and updates the server.
- * The sequence is: Unprioritized -> Must See -> Recommended -> Nice to See -> Ignore -> Attended -> Unprioritized
+ * The sequence is: Unprioritized -> Must See -> Recommended -> Nice to See -> Ignore -> Seen -> Unprioritized
  * @param {Event} event - The click event.
  * @param {string} exhibitionId - The ID of the exhibition to update.
  * @param {HTMLElement} button - The button element that was clicked.

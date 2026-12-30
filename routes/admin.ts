@@ -195,13 +195,13 @@ adminRouter.get('/test-digest', async (req, res) => {
 
     // 1. New this week from favorite venues
     const newFavorites = exhibitions.filter(e =>
-        e.isNew && e.venue.isHighValue && e.priority !== 'Ignore' && e.priority !== 'Attended'
+        e.isNew && e.venue.isHighValue && e.priority !== 'Ignore' && e.priority !== 'Seen'
     );
 
     // 2. Closing soon (Favorite OR Must See)
     const closingSoon = exhibitions.filter(e =>
         e.isClosingSoon && (e.venue.isHighValue || e.priority === 'Must See') &&
-        e.priority !== 'Ignore' && e.priority !== 'Attended' &&
+        e.priority !== 'Ignore' && e.priority !== 'Seen' &&
         !newFavorites.some(nf => nf.id === e.id)
     );
 
@@ -209,7 +209,7 @@ adminRouter.get('/test-digest', async (req, res) => {
 
     // 3. Must see (not already listed above)
     const mustSee = exhibitions.filter(e =>
-        e.priority === 'Must See' && !seenIds.has(e.id) && e.priority !== 'Ignore' && e.priority !== 'Attended'
+        e.priority === 'Must See' && !seenIds.has(e.id) && e.priority !== 'Ignore' && e.priority !== 'Seen'
     );
 
     // Bail out if there is absolutely nothing to show
@@ -254,6 +254,33 @@ adminRouter.get('/test-digest', async (req, res) => {
     html += `<div style="margin-top: 40px; padding-top: 20px; border-top: 1px solid #eee; font-size: 12px; color: #999; text-align: center;">${t('digest_receiving_because')} <a href="${unsubscribeLink}" style="color: #999; text-decoration: underline;">${t('digest_unsubscribe')}</a></div></div>`;
 
     res.send(html);
+});
+
+adminRouter.post('/curate', (req, res) => {
+    const { exhibitionId, isEditorPick, editorNote } = req.body;
+    if (typeof exhibitionId !== 'string' || !exhibitionId.trim()) {
+        return res.status(400).json({ success: false, error: 'Missing exhibitionId' });
+    }
+
+    const exists = db.prepare('SELECT id FROM exhibitions WHERE id = ?').get(exhibitionId.trim()) as { id: string } | undefined;
+    if (!exists) {
+        return res.status(404).json({ success: false, error: 'Exhibition not found' });
+    }
+
+    const pinned = isEditorPick === true || isEditorPick === 1 || isEditorPick === 'true' || isEditorPick === 'on';
+    const note = typeof editorNote === 'string' && editorNote.trim().length > 0
+        ? editorNote.trim().slice(0, 240)
+        : null;
+
+    db.prepare('UPDATE exhibitions SET is_editor_pick = ?, editor_note = ? WHERE id = ?')
+        .run(pinned ? 1 : 0, note, exists.id);
+
+    res.json({
+        success: true,
+        exhibitionId: exists.id,
+        isEditorPick: pinned,
+        editorNote: note,
+    });
 });
 
 export default adminRouter;

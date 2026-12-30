@@ -1,0 +1,152 @@
+<div id="detail-backdrop" class="sheet-backdrop" hidden></div>
+<aside id="detail-drawer" class="detail-drawer" role="dialog" aria-modal="true" aria-labelledby="detail-title" hidden>
+    <div class="sheet-handle" aria-hidden="true"></div>
+
+    <div class="detail-scroll" id="detail-scroll">
+        <div class="detail-loading" id="detail-loading" hidden><%= t('drawer_loading') %></div>
+        <div class="detail-error" id="detail-error" hidden><%= t('drawer_error') %></div>
+
+        <div id="detail-content" hidden>
+            <div class="detail-hero" id="detail-hero">
+                <img id="detail-img" class="detail-hero-img" src="" alt="" hidden>
+                <div class="detail-hero-controls">
+                    <button type="button" id="detail-share-btn" class="detail-float-btn" aria-label="<%= t('drawer_share') %>">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/>
+                            <polyline points="16 6 12 2 8 6"/>
+                            <line x1="12" y1="2" x2="12" y2="15"/>
+                        </svg>
+                    </button>
+                    <button type="button" id="detail-close-btn" class="detail-float-btn" aria-label="<%= t('drawer_close') %>">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <line x1="18" y1="6" x2="6" y2="18"/>
+                            <line x1="6" y1="6" x2="18" y2="18"/>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+
+            <div class="detail-body">
+                <h2 id="detail-title" class="detail-title"></h2>
+
+                <div class="detail-venue-row">
+                    <a id="detail-venue-link" class="detail-venue-link" href="/search"></a>
+                    <button type="button" id="detail-fav-venue-btn" class="detail-fav-btn" aria-pressed="false">
+                        <span id="detail-fav-icon" aria-hidden="true">♡</span>
+                        <span id="detail-fav-label"><%= t('drawer_favorite_venue') %></span>
+                    </button>
+                </div>
+
+                <div class="detail-dates-row">
+                    <span id="detail-dates" class="detail-dates"></span>
+                    <span id="detail-closing-pill" class="d-pill d-pill-urgent detail-inline-pill" hidden></span>
+                    <span id="detail-free-pill" class="detail-free-tag" hidden><%= t('drawer_free') %></span>
+                </div>
+
+                <div id="detail-editor-box" class="detail-editor-box" hidden>
+                    <div class="detail-editor-label"><%= t('drawer_editor_pick') %></div>
+                    <p id="detail-editor-note" class="detail-editor-note"></p>
+                </div>
+
+                <p id="detail-reception" class="detail-reception" hidden></p>
+
+                <div id="detail-tags" class="detail-tags" hidden></div>
+
+                <div id="detail-desc-wrap" class="detail-desc-wrap" hidden>
+                    <p id="detail-desc" class="detail-desc is-clamped"></p>
+                    <button type="button" id="detail-read-more" class="detail-read-more" hidden><%= t('drawer_read_more') %></button>
+                </div>
+
+                <div class="detail-practical">
+                    <span id="detail-location" class="detail-location" hidden></span>
+                    <div class="detail-links">
+                        <a id="detail-directions-link" class="detail-ext-btn" href="#" target="_blank" rel="noopener noreferrer"><%= t('drawer_directions') %></a>
+                        <a id="detail-official-link" class="detail-ext-btn is-primary" href="#" target="_blank" rel="noopener noreferrer" hidden><%= t('drawer_official_site') %></a>
+                    </div>
+                </div>
+
+                <% if (isAdmin) { %>
+                    <div id="detail-curate-panel" class="detail-curate-panel" hidden>
+                        <label class="detail-curate-check">
+                            <input type="checkbox" id="detail-curate-pin">
+                            <span><%= t('drawer_curate_pin') %></span>
+                        </label>
+                        <label class="detail-curate-field">
+                            <span><%= t('drawer_curate_note_label') %></span>
+                            <input
+                                type="text"
+                                id="detail-curate-note"
+                                maxlength="240"
+                                placeholder="<%= t('drawer_curate_note_placeholder') %>"
+                            >
+                        </label>
+                        <div class="detail-curate-actions">
+                            <button type="button" id="detail-curate-save" class="detail-curate-save-btn"><%= t('drawer_curate_save') %></button>
+                        </div>
+                    </div>
+                <% } %>
+            </div>
+        </div>
+    </div>
+
+    <div class="detail-footer" id="detail-footer" hidden>
+        <div class="detail-footer-main" id="detail-footer-main">
+            <button type="button" id="detail-must-see-btn" class="detail-action-btn detail-action-save" aria-pressed="false">
+                <span aria-hidden="true">★</span>
+                <span id="detail-must-see-label"><%= t('action_must_see') %></span>
+            </button>
+            <button type="button" id="detail-seen-btn" class="detail-action-btn">
+                <span aria-hidden="true">✓</span>
+                <span id="detail-seen-label"><%= t('action_seen') %></span>
+            </button>
+            <button type="button" id="detail-ignore-btn" class="detail-action-btn">
+                <span aria-hidden="true">×</span>
+                <span><%= t('action_ignore') %></span>
+            </button>
+            <% if (isAdmin) { %>
+                <button type="button" id="detail-curate-toggle" class="detail-action-btn detail-action-curate" aria-expanded="false">
+                    <span aria-hidden="true">✎</span>
+                    <span><%= t('drawer_curate') %></span>
+                </button>
+            <% } %>
+        </div>
+
+        <div class="d-seen-bar detail-seen-bar" id="detail-seen-bar" hidden>
+            <span class="d-seen-prompt" id="detail-seen-prompt"><%= t('seen_prompt') %></span>
+            <div class="d-seen-choices">
+                <button type="button" class="d-seen-choice" data-reaction="loved"><%= t('seen_loved') %></button>
+                <button type="button" class="d-seen-choice" data-reaction="okay"><%= t('seen_okay') %></button>
+                <button type="button" class="d-seen-choice d-seen-skip" data-reaction="skip"><%= t('seen_skip') %></button>
+            </div>
+        </div>
+    </div>
+</aside>
+
+<script>
+    window.drawerConfig = {
+        isLoggedIn: <%= userId ? 'true' : 'false' %>,
+        isAdmin: <%= isAdmin ? 'true' : 'false' %>,
+        labels: {
+            mustSee: <%- JSON.stringify(t('action_must_see')) %>,
+            onList: <%- JSON.stringify(t('action_on_list')) %>,
+            seen: <%- JSON.stringify(t('action_seen')) %>,
+            seenPrompt: <%- JSON.stringify(t('seen_prompt')) %>,
+            seenChange: <%- JSON.stringify(t('drawer_seen_change')) %>,
+            loved: <%- JSON.stringify(t('seen_loved')) %>,
+            okay: <%- JSON.stringify(t('seen_okay')) %>,
+            skip: <%- JSON.stringify(t('seen_skip')) %>,
+            hidden: <%- JSON.stringify(t('toast_hidden')) %>,
+            undo: <%- JSON.stringify(t('toast_undo')) %>,
+            loginRequired: <%- JSON.stringify(t('toast_login_required')) %>,
+            error: <%- JSON.stringify(t('toast_error')) %>,
+            linkCopied: <%- JSON.stringify(t('drawer_link_copied')) %>,
+            readMore: <%- JSON.stringify(t('drawer_read_more')) %>,
+            showLess: <%- JSON.stringify(t('drawer_show_less')) %>,
+            somethingDifferent: <%- JSON.stringify(t('badge_something_different')) %>,
+            favoriteVenue: <%- JSON.stringify(t('drawer_favorite_venue')) %>,
+            favoritedVenue: <%- JSON.stringify(t('drawer_favorited_venue')) %>,
+            curateSaved: <%- JSON.stringify(t('drawer_curate_saved')) %>
+        }
+    };
+</script>
+<script src="/drawer.js"></script>

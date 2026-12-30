@@ -1,72 +1,185 @@
 <!DOCTYPE html>
 <html lang="<%= lang %>">
-
 <%- include('partials/head') %>
+<body class="app-body">
+    <div class="app-shell">
+        <%- include('partials/app-header') %>
 
-<body>
-    <%- include('partials/nav') %>
+        <main class="padded-main">
+            <% if (typeof isPublic !== 'undefined' && isPublic) { %>
+                <div class="profile-card">
+                    <div class="profile-avatar">
+                        <% if (user.picture_url) { %>
+                            <img src="<%= user.picture_url %>" alt="<%= user.name || 'User' %>" onerror="this.style.display='none';">
+                        <% } else { %>
+                            <span><%= (user.name || 'A').charAt(0).toUpperCase() %></span>
+                        <% } %>
+                    </div>
+                    <div class="profile-info">
+                        <h1 class="profile-name"><%= user.name || 'Anonymous' %></h1>
+                        <p class="profile-meta"><%= user.city || 'Paris' %></p>
+                    </div>
+                </div>
 
-    <div style="display: flex; justify-content: space-between; align-items: center;">
-        <h1><%= typeof isPublic !== 'undefined' && isPublic ? (user.name || 'Anonymous') : t('profile') %></h1>
-        <% if (typeof isPublic === 'undefined' || !isPublic) { %>
-            <a href="/profile/edit" style="padding: 6px 12px; background: #f1f1f1; border: 1px solid #d1d5da; border-radius: 6px; text-decoration: none; color: #24292e; font-size: 14px; font-weight: 500;">✏️ <%= t('edit_profile') %></a>
+                <section class="list-section" style="margin-top: 24px;">
+                    <h2 class="section-title"><%= t('my_list_must_see') %> <span class="section-count">(<%= mustSee.length %>)</span></h2>
+                    <% if (mustSee.length > 0) { %>
+                        <div class="compact-list">
+                            <% mustSee.forEach(item => { const expo = item.exhibition; %>
+                                <div class="compact-row">
+                                    <a href="<%= item.url %>" class="compact-row-link" onclick="event.preventDefault(); openDetailDrawer('<%= expo.id %>')">
+                                        <div class="compact-thumb">
+                                            <% if (expo.coverUrl) { %>
+                                                <img src="<%= expo.coverUrl %>" alt="<%= expo.title %>" loading="lazy" onerror="this.style.display='none';">
+                                            <% } %>
+                                        </div>
+                                        <div class="compact-info">
+                                            <div class="compact-title"><%= expo.title %></div>
+                                            <div class="compact-meta"><%= expo.venueName %><%= item.arrondissement ? ' · ' + item.arrondissement : '' %></div>
+                                        </div>
+                                    </a>
+                                </div>
+                            <% }); %>
+                        </div>
+                    <% } else { %>
+                        <div class="carousel-empty"><%= t('my_list_empty_must_see') %></div>
+                    <% } %>
+                </section>
+
+                <section class="list-section" style="margin-top: 24px;">
+                    <h2 class="section-title"><%= t('my_list_seen') %> <span class="section-count">(<%= seen.length %>)</span></h2>
+                    <% if (seen.length > 0) { %>
+                        <div class="compact-list">
+                            <% seen.forEach(item => { const expo = item.exhibition; %>
+                                <div class="compact-row">
+                                    <a href="<%= item.url %>" class="compact-row-link" onclick="event.preventDefault(); openDetailDrawer('<%= expo.id %>')">
+                                        <div class="compact-thumb">
+                                            <% if (expo.coverUrl) { %>
+                                                <img src="<%= expo.coverUrl %>" alt="<%= expo.title %>" loading="lazy" onerror="this.style.display='none';">
+                                            <% } %>
+                                        </div>
+                                        <div class="compact-info">
+                                            <div class="compact-title"><%= expo.title %></div>
+                                            <div class="compact-meta"><%= expo.venueName %></div>
+                                        </div>
+                                    </a>
+                                </div>
+                            <% }); %>
+                        </div>
+                    <% } else { %>
+                        <div class="carousel-empty"><%= t('my_list_empty_seen') %></div>
+                    <% } %>
+                </section>
+            <% } else { %>
+                <h1 class="page-heading" style="margin-bottom: 14px;"><%= t('nav_profile') %></h1>
+
+                <div class="profile-card">
+                    <div class="profile-avatar">
+                        <% if (user.picture_url) { %>
+                            <img src="<%= user.picture_url %>" alt="<%= user.name || 'User' %>" onerror="this.style.display='none';">
+                        <% } else { %>
+                            <span><%= (user.name || user.email || 'U').charAt(0).toUpperCase() %></span>
+                        <% } %>
+                    </div>
+                    <div class="profile-info">
+                        <div class="profile-name"><%= user.name || user.email %></div>
+                        <% if (user.name) { %>
+                            <div class="profile-meta"><%= user.email %></div>
+                        <% } %>
+                        <div class="profile-meta"><%= user.city || 'Paris' %></div>
+                    </div>
+                    <a href="/profile/edit" class="profile-edit-link"><%= t('edit_profile') %></a>
+                </div>
+
+                <% const selectedTags = prefs.tagGroups.flatMap(g => g.tags.filter(tag => tag.isSelected)); %>
+                <section class="profile-panel">
+                    <h2 class="profile-panel-title"><%= t('profile_tune_title') %></h2>
+                    <p class="profile-panel-desc"><%= t('profile_tune_desc') %></p>
+                    <div class="profile-pref-counts">
+                        <span id="profile-venues-count"><%= t('profile_venues_count').replace('{n}', String(prefs.favoriteVenueIds.length)) %></span>
+                        <span aria-hidden="true">·</span>
+                        <span id="profile-genres-count"><%= t('profile_genres_count').replace('{n}', String(prefs.favoriteTags.length)) %></span>
+                    </div>
+                    <div id="profile-selected-tags" class="pref-pill-wrap" style="margin-bottom: 14px;" <%= selectedTags.length > 0 ? '' : 'hidden' %>>
+                        <% selectedTags.forEach(tag => { %>
+                            <span class="profile-tag-chip"><%= tag.label %></span>
+                        <% }); %>
+                    </div>
+                    <div class="profile-pref-actions">
+                        <button type="button" class="detail-action-btn is-accent" onclick="openPreferencesModal('venues')"><%= t('pref_tab_venues') %></button>
+                        <button type="button" class="detail-action-btn" onclick="openPreferencesModal('genres')"><%= t('pref_tab_genres') %></button>
+                    </div>
+                </section>
+
+                <section class="profile-panel">
+                    <h2 class="profile-panel-title"><%= t('profile_settings') %></h2>
+                    <div class="profile-settings-list">
+                        <a href="/profile/edit" class="profile-setting-row">
+                            <span><%= t('profile_digest_label') %></span>
+                            <span class="profile-setting-val"><%= user.wants_digest === 0 ? t('profile_digest_off') : t('profile_digest_on') %> →</span>
+                        </a>
+                        <% if (user.username) { %>
+                            <a href="/u/<%= user.username %>" class="profile-setting-row">
+                                <span><%= t('public_link') %></span>
+                                <span class="profile-setting-val">/u/<%= user.username %> →</span>
+                            </a>
+                        <% } %>
+                        <a href="/help" class="profile-setting-row">
+                            <span><%= t('help') %></span>
+                            <span class="profile-setting-val">→</span>
+                        </a>
+                        <% if (isAdmin) { %>
+                            <a href="/admin" class="profile-setting-row">
+                                <span><%= t('admin') %></span>
+                                <span class="profile-setting-val">→</span>
+                            </a>
+                        <% } %>
+                        <a href="/logout" class="profile-setting-row is-muted">
+                            <span><%= t('logout') %></span>
+                            <span class="profile-setting-val">→</span>
+                        </a>
+                    </div>
+                </section>
+            <% } %>
+        </main>
+
+        <div id="discover-toast" class="discover-toast" role="status" aria-live="polite" hidden>
+            <span id="discover-toast-text"></span>
+            <button type="button" id="discover-toast-action" class="discover-toast-action" hidden></button>
+            <a id="discover-toast-link" class="discover-toast-action" href="/login" hidden><%= t('sign_in') %></a>
+        </div>
+
+        <% if (typeof isPublic !== 'undefined' && isPublic) { %>
+            <%- include('partials/detail-drawer') %>
+        <% } else { %>
+            <%- include('partials/preferences-modal') %>
         <% } %>
+        <%- include('partials/bottom-nav', { activeTab: 'profile', mustSeeCount: typeof mustSeeCount !== 'undefined' ? mustSeeCount : 0 }) %>
     </div>
 
-    <% if ((typeof isPublic === 'undefined' || !isPublic) && user.username) { %>
-        <div style="margin-bottom: 20px; padding: 12px 15px; background-color: #f1f8ff; border: 1px solid #c8e1ff; border-radius: 6px; color: #0366d6; font-size: 14px;">
-            <strong><%= t('public_link') %></strong> <a href="/u/<%= user.username %>" style="color: #0366d6; font-weight: 500;"><%= protocol %>://<%= host %>/u/<%= user.username %></a>
-        </div>
+    <% if (typeof isPublic === 'undefined' || !isPublic) { %>
+        <script>
+            window.addEventListener('seesome:preferences-updated', function (e) {
+                const d = e.detail;
+                if (!d) return;
+                const vEl = document.getElementById('profile-venues-count');
+                const gEl = document.getElementById('profile-genres-count');
+                if (vEl) vEl.textContent = <%- JSON.stringify(t('profile_venues_count')) %>.replace('{n}', String(d.venueCount));
+                if (gEl) gEl.textContent = <%- JSON.stringify(t('profile_genres_count')) %>.replace('{n}', String(d.genreCount));
+                const wrap = document.getElementById('profile-selected-tags');
+                if (wrap) {
+                    wrap.innerHTML = '';
+                    const tags = Array.isArray(d.selectedTags) ? d.selectedTags : [];
+                    for (const tag of tags) {
+                        const chip = document.createElement('span');
+                        chip.className = 'profile-tag-chip';
+                        chip.textContent = tag.label;
+                        wrap.appendChild(chip);
+                    }
+                    wrap.hidden = tags.length === 0;
+                }
+            });
+        </script>
     <% } %>
-
-    <div style="background: white; border: 1px solid #e1e4e8; border-radius: 8px; padding: 30px; margin-bottom: 40px; display: flex; gap: 30px; align-items: center;">
-        <!-- Profile Picture -->
-        <div style="width: 100px; height: 100px; border-radius: 50%; background-color: #f1f1f1; overflow: hidden; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border: 1px solid #d1d5da;">
-            <% if (user.picture_url) { %>
-                <img src="<%= user.picture_url %>" alt="Profile Picture" style="width: 100%; height: 100%; object-fit: cover;" onerror="this.onerror=null; this.outerHTML='<span style=\\'font-size: 40px; color: #a3aab1;\\'>👤</span>';">
-            <% } else { %>
-                <span style="font-size: 40px; color: #a3aab1;">👤</span>
-            <% } %>
-        </div>
-        
-        <!-- Profile Details -->
-        <div>
-            <h2 style="margin: 0 0 10px 0; font-family: 'Playfair Display', serif; color: #24292e;">
-                <%= user.name || "Anonymous User" %>
-            </h2>
-            <% if (typeof isPublic === 'undefined' || !isPublic) { %>
-                <p style="margin: 0 0 5px 0; color: #586069; font-size: 14px;">✉️ <%= user.email %></p>
-            <% } %>
-            <p style="margin: 0; color: #586069; font-size: 14px;">📍 <%= user.city || "Paris" %></p>
-        </div>
-    </div>
-
-    <!-- Must See Section -->
-    <div style="margin-bottom: 50px;">
-        <div class="section-header" style="margin-top: 0;"><%= t('profile_must_see') %> <span class="section-header-count">(<%= mustSee.length %>)</span></div>
-        <div class="grid">
-            <% if (mustSee.length > 0) { %>
-                <% mustSee.forEach(exhibition => { %>
-                    <%- include('partials/exhibition-card', { exhibition: exhibition }) %>
-                <% }); %>
-            <% } else { %>
-                <p style="color: #6a737d; grid-column: 1 / -1;"><%= t('empty_generic_desc') %></p>
-            <% } %>
-        </div>
-    </div>
-
-    <!-- Attended Section -->
-    <div style="margin-bottom: 50px;">
-        <div class="section-header"><%= t('profile_attended') %> <span class="section-header-count">(<%= attended.length %>)</span></div>
-        <div class="grid">
-            <% if (attended.length > 0) { %>
-                <% attended.forEach(exhibition => { %>
-                    <%- include('partials/exhibition-card', { exhibition: exhibition }) %>
-                <% }); %>
-            <% } else { %>
-                <p style="color: #6a737d; grid-column: 1 / -1;"><%= t('empty_generic_desc') %></p>
-            <% } %>
-        </div>
-    </div>
 </body>
 </html>

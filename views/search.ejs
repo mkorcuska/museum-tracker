@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="<%= lang %>">
+<%- include('partials/head') %>
+<body class="app-body">
+    <div class="app-shell">
+        <%- include('partials/app-header') %>
+
+        <main class="search-main">
+            <div class="search-sticky-bar">
+                <div class="search-input-wrap">
+                    <svg class="search-icon-svg" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="11" cy="11" r="7"/>
+                        <line x1="20" y1="20" x2="16.2" y2="16.2"/>
+                    </svg>
+                    <input
+                        id="search-input"
+                        type="search"
+                        class="search-input has-icon"
+                        value="<%= initialState.q %>"
+                        placeholder="<%= t('search_placeholder') %>"
+                        aria-label="<%= t('search_title') %>"
+                        autocomplete="off"
+                    >
+                    <button type="button" id="search-clear-btn" class="search-clear-btn" aria-label="Clear" hidden>×</button>
+                </div>
+            </div>
+
+            <!-- Zero-query landing state -->
+            <section id="search-zero-state" class="search-zero-state">
+                <div class="chip-row">
+                    <button type="button" class="filter-chip" data-quick-filter="open"><%= t('search_open_now') %></button>
+                    <button type="button" class="filter-chip" data-quick-filter="closing"><%= t('search_filter_closing') %></button>
+                    <button type="button" class="filter-chip" data-quick-filter="new"><%= t('search_filter_new') %></button>
+                    <button type="button" class="filter-chip" data-quick-filter="major"><%= t('search_filter_major') %></button>
+                    <button type="button" class="filter-chip" data-quick-filter="galleries"><%= t('search_filter_galleries') %></button>
+                    <button type="button" class="filter-chip" data-quick-filter="free"><%= t('search_free') %></button>
+                </div>
+
+                <h2 class="search-section-label"><%= t('search_browse_by_genre') %></h2>
+                <% catalog.tagGroups.forEach(group => { %>
+                    <div class="search-genre-group">
+                        <div class="search-genre-group-label"><%= group.label %></div>
+                        <div class="search-genre-grid">
+                            <% group.tags.forEach(tag => { %>
+                                <button
+                                    type="button"
+                                    class="search-genre-tile"
+                                    data-genre="<%= tag.id %>"
+                                >
+                                    <span class="search-genre-name"><%= tag.label %></span>
+                                    <span class="search-genre-count"><%= tag.count %></span>
+                                </button>
+                            <% }); %>
+                        </div>
+                    </div>
+                <% }); %>
+
+                <button type="button" id="search-show-all-btn" class="search-show-all-btn">
+                    <%= t('search_show_all_active').replace('{n}', String(catalog.activeTotal)) %>
+                </button>
+            </section>
+
+            <!-- Active Browse All / Search Results state -->
+            <section id="search-results-state" class="search-results-state" hidden>
+                <div class="search-controls-bar">
+                    <div class="search-controls-left">
+                        <span id="search-count" class="search-count"></span>
+                        <button type="button" id="search-filter-btn" class="search-filter-trigger">
+                            <span><%= t('search_filter_btn') %></span>
+                            <span id="search-filter-badge" class="search-filter-badge" hidden>0</span>
+                        </button>
+                    </div>
+                    <select id="search-sort-select" class="search-sort-select" aria-label="Sort">
+                        <option value="recommended"><%= t('search_sort_recommended') %></option>
+                        <option value="closing_soonest"><%= t('search_sort_closing') %></option>
+                        <option value="newest"><%= t('search_sort_newest') %></option>
+                        <option value="az"><%= t('search_sort_az') %></option>
+                    </select>
+                </div>
+
+                <div id="search-active-chips" class="chip-row search-active-chips" hidden></div>
+
+                <div id="search-results-list" class="compact-list"></div>
+                <div id="search-empty" class="carousel-empty" hidden>
+                    <p style="margin: 0 0 12px;"><%= t('search_empty') %></p>
+                    <button type="button" id="search-empty-clear-btn" class="filter-chip"><%= t('search_clear_filters') %></button>
+                </div>
+            </section>
+        </main>
+
+        <!-- Filter Bottom Sheet -->
+        <div id="filter-backdrop" class="sheet-backdrop" hidden></div>
+        <aside id="filter-sheet" class="filter-sheet" role="dialog" aria-modal="true" aria-labelledby="filter-sheet-title" hidden>
+            <div class="sheet-handle" aria-hidden="true"></div>
+            <div class="filter-sheet-head">
+                <h2 id="filter-sheet-title" class="filter-sheet-title"><%= t('search_filter_title') %></h2>
+                <button type="button" id="filter-close-btn" class="detail-float-btn is-light" aria-label="<%= t('drawer_close') %>">×</button>
+            </div>
+
+            <div class="filter-sheet-body">
+                <div class="filter-group">
+                    <label for="filter-venue-select" class="filter-group-label"><%= t('search_filter_venue') %></label>
+                    <select id="filter-venue-select" class="filter-select">
+                        <option value=""><%= t('search_filter_all_venues') %></option>
+                        <% catalog.venues.forEach(v => { %>
+                            <option value="<%= v.id %>"><%= v.name %> (<%= v.count %>)</option>
+                        <% }); %>
+                    </select>
+                </div>
+
+                <div class="filter-group">
+                    <div class="filter-group-label"><%= t('search_filter_venue_type') %></div>
+                    <div class="segmented-row" id="filter-venue-type">
+                        <button type="button" class="seg-btn active" data-value="all"><%= t('search_venue_type_all') %></button>
+                        <button type="button" class="seg-btn" data-value="museums"><%= t('search_venue_type_museums') %></button>
+                        <button type="button" class="seg-btn" data-value="galleries"><%= t('search_venue_type_galleries') %></button>
+                    </div>
+                </div>
+
+                <div class="filter-group">
+                    <div class="filter-group-label"><%= t('search_filter_status') %></div>
+                    <div class="segmented-row" id="filter-status">
+                        <button type="button" class="seg-btn active" data-value="all"><%= t('search_status_all') %></button>
+                        <button type="button" class="seg-btn" data-value="open"><%= t('search_status_open') %></button>
+                        <button type="button" class="seg-btn" data-value="upcoming"><%= t('search_status_upcoming') %></button>
+                    </div>
+                </div>
+
+                <div class="filter-group">
+                    <div class="filter-group-label"><%= t('search_filter_genre') %></div>
+                    <div class="filter-genre-pills" id="filter-genre-pills">
+                        <% catalog.tagGroups.forEach(group => { %>
+                            <% group.tags.forEach(tag => { %>
+                                <button type="button" class="filter-chip" data-value="<%= tag.id %>"><%= tag.label %></button>
+                            <% }); %>
+                        <% }); %>
+                    </div>
+                </div>
+
+                <div class="filter-group filter-switch-row">
+                    <label for="filter-hide-seen" class="filter-group-label" style="margin: 0;"><%= t('search_hide_seen_ignored') %></label>
+                    <input type="checkbox" id="filter-hide-seen" class="ss-switch" checked>
+                </div>
+            </div>
+
+            <div class="filter-sheet-footer">
+                <button type="button" id="filter-reset-btn" class="detail-action-btn"><%= t('search_reset') %></button>
+                <button type="button" id="filter-apply-btn" class="detail-action-btn is-accent"><%= t('search_apply') %></button>
+            </div>
+        </aside>
+
+        <div id="discover-toast" class="discover-toast" role="status" aria-live="polite" hidden>
+            <span id="discover-toast-text"></span>
+            <button type="button" id="discover-toast-action" class="discover-toast-action" hidden></button>
+            <a id="discover-toast-link" class="discover-toast-action" href="/login" hidden><%= t('sign_in') %></a>
+        </div>
+
+        <%- include('partials/detail-drawer') %>
+        <%- include('partials/bottom-nav', { activeTab: 'search', mustSeeCount: mustSeeCount }) %>
+    </div>
+
+    <script>
+        window.discoverConfig = {
+            isLoggedIn: <%= userId ? 'true' : 'false' %>,
+            labels: {
+                mustSee: <%- JSON.stringify(t('action_must_see')) %>,
+                onList: <%- JSON.stringify(t('action_on_list')) %>,
+                hidden: <%- JSON.stringify(t('toast_hidden')) %>,
+                undo: <%- JSON.stringify(t('toast_undo')) %>,
+                loginRequired: <%- JSON.stringify(t('toast_login_required')) %>,
+                error: <%- JSON.stringify(t('toast_error')) %>
+            }
+        };
+        window.searchBootstrap = <%- JSON.stringify({
+            items: catalog.items,
+            tagGroups: catalog.tagGroups,
+            venues: catalog.venues,
+            initialState: initialState,
+            labels: {
+                resultsCount: t('search_results_count'),
+                clearFilters: t('search_clear_filters'),
+                mustSee: t('action_must_see'),
+                onList: t('action_on_list'),
+                seen: t('action_seen'),
+                openNow: t('search_open_now'),
+                closingSoon: t('search_filter_closing'),
+                newOpening: t('search_filter_new'),
+                topVenues: t('search_filter_major'),
+                galleries: t('search_filter_galleries'),
+                free: t('search_free'),
+                upcoming: t('search_status_upcoming'),
+                museums: t('search_venue_type_museums')
+            }
+        }).replace(/</g, '\\u003c') %>;
+    </script>
+    <script src="/discover.js"></script>
+    <script src="/search.js"></script>
+</body>
+</html>
